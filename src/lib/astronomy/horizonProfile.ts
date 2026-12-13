@@ -70,7 +70,9 @@ export function buildHorizonBands(
 export function horizonAltitudeAtAzimuth(profile: HorizonPoint[], azimuthDeg: number) {
     if (profile.length === 0) return 0;
     const azimuth = ((azimuthDeg % 360) + 360) % 360;
-    const sorted = [...profile].sort((a, b) => a.azimuth - b.azimuth);
+    // No copiar ni ordenar de nuevo las muestras ya ordenadas del DEM.
+    const sorted = profile.every((p, i) => !i || profile[i - 1].azimuth <= p.azimuth)
+        ? profile : [...profile].sort((a, b) => a.azimuth - b.azimuth);
     const upperIndex = sorted.findIndex((point) => point.azimuth >= azimuth);
     const upper = upperIndex === -1 ? { ...sorted[0], azimuth: sorted[0].azimuth + 360 } : sorted[upperIndex];
     const lower = upperIndex === -1
@@ -81,4 +83,16 @@ export function horizonAltitudeAtAzimuth(profile: HorizonPoint[], azimuthDeg: nu
     const span = upper.azimuth - lower.azimuth;
     const t = span === 0 ? 0 : (azimuth - lower.azimuth) / span;
     return lower.altitude + (upper.altitude - lower.altitude) * t;
+}
+
+export function sightLine(alt: number, az: number, profile: HorizonPoint[]) {
+    const terrain = horizonAltitudeAtAzimuth(profile, az);
+    const state: 'below' | 'blocked' | 'clear' | 'unknown' = alt <= 0 ? 'below' : alt <= terrain ? 'blocked' : profile.length ? 'clear' : 'unknown';
+    const label = {
+        below: 'Bajo el horizonte',
+        blocked: 'Tras el relieve',
+        clear: 'Sobre el relieve',
+        unknown: 'Relieve sin comprobar',
+    }[state];
+    return { state, label, terrain, clear: alt > Math.max(0, terrain) } as const;
 }

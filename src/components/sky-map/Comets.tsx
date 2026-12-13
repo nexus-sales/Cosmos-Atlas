@@ -4,13 +4,12 @@ import { useMemo, useRef, useState, useEffect } from 'react';
 import type { CSSProperties } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
-import { COMETS, getCometPosition, getCometInfo, type Comet } from '@/data/comets';
+import { useStore } from 'zustand';
+import { mergeLiveData, resolveTrackedBody, trackedComets } from '@/lib/astronomy/trackedBody';
 import { equatorialTo3D } from '@/lib/astronomy/transforms';
 import { useAppStore } from '@/stores/useAppStore';
 import * as Astronomy from 'astronomy-engine';
 import { Html } from '@react-three/drei';
-import type { CometLiveData } from '@/app/api/comets/route';
-import type { OrbitalElements } from '@/lib/astronomy/cometOrbits';
 import { getSessionSeed } from '@/lib/sessionSeed';
 
 const cometVertexShader = `
@@ -162,7 +161,7 @@ const _Z = new THREE.Vector3(0, 0, -1);
 
 function CometItem({ comet }: { comet: CometData }) {
     const [hovered, setHovered] = useState(false);
-    const setSelectedObject = useAppStore((state) => state.setSelectedObject);
+    const setTargetedObject = useAppStore((state) => state.setTargetedObject);
     const nightMode = useAppStore((state) => state.settings.nightMode);
     const ionTailRef = useRef<THREE.Group>(null);
     const dustTailRef = useRef<THREE.Group>(null);
@@ -196,16 +195,9 @@ function CometItem({ comet }: { comet: CometData }) {
             <mesh
                 onClick={(e) => {
                     e.stopPropagation();
-                    setSelectedObject({
-                        name: comet.name,
-                        ra: comet.ra,
-                        dec: comet.dec,
-                        mag: comet.magnitude,
-                        desc: comet.description,
-                        color: displayColor,
-                        kind: 'planet' as const,
-                        symbol: '☄️'
-                    });
+                    const { time, observer } = useAppStore.getState();
+                    const object = resolveTrackedBody(comet.name, time, observer, []);
+                    if (object) setTargetedObject(object);
                 }}
                 onPointerOver={() => { setHovered(true); document.body.style.cursor = 'pointer'; }}
                 onPointerOut={() => { setHovered(false); document.body.style.cursor = 'default'; }}
@@ -238,7 +230,7 @@ function CometItem({ comet }: { comet: CometData }) {
                     >
                         ☄️ {comet.name}
                         <div className="mt-1 text-[11px] opacity-80">
-                            Mag {comet.magnitude.toFixed(1)} · {comet.visible ? '✓ Visible' : '⚠ Débil'}
+                            Mag {comet.magnitude.toFixed(1)} · {comet.visible ? 'Brillo estimado' : 'Débil · posición estimada'}
                         </div>
                     </div>
                 </Html>
@@ -247,48 +239,14 @@ function CometItem({ comet }: { comet: CometData }) {
     );
 }
 
-/** Merge live JPL data into our static catalog, returning a combined list */
-export function mergeLiveData(live: CometLiveData[]): Comet[] {
-    // Start with the static catalog
-    const base = new Map<string, Comet>(COMETS.map(c => [c.id, { ...c }]));
-
-    for (const l of live) {
-        const els: OrbitalElements = { e: l.e, q: l.q, i: l.i, om: l.om, w: l.w, tp: l.tp };
-        const existing = base.get(l.pdes);
-        if (existing) {
-            // Update elements from live data, keep visual styling from static catalog
-            existing.elements = els;
-            if (l.M1 !== null) existing.magnitude = l.M1;
-        } else {
-            // New comet from JPL not in our static list
-            base.set(l.pdes, {
-                id: l.pdes,
-                name: l.name,
-                designation: l.pdes,
-                period: l.per ?? 0,
-                perihelion: l.q,
-                aphelion: l.per ? l.q * (1 + l.e) / (1 - l.e) : l.q * 20,
-                inclination: l.i,
-                eccentricity: l.e,
-                magnitude: l.M1 ?? 10,
-                color: '#aaddff',
-                tailLength: 4,
-                active: true,
-                description: `Cometa ${l.pdes}. Datos en tiempo real de JPL.`,
-                elements: els,
-            });
-        }
-    }
-
-    return Array.from(base.values());
-}
-
 export default function Comets() {
     const COMET_RADIUS = 92;
     // timeMinute solo cambia 1x/min — posiciones de cometas no requieren precisión de segundo
     const time     = useAppStore((state) => state.timeMinute);
     const observer = useAppStore((state) => state.observer);
-    const [liveComets, setLiveComets] = useState<Comet[]>(COMETS);
+    const liveComets = useStore(trackedComets);
+    const selected = useAppStore(s => s.selectedObject?.kind === 'planet' && s.selectedObject.symbol === '☄️'
+        ? s.selectedObject.name : undefined);
 
     // Fetch live data from our API route once on mount
     useEffect(() => {
@@ -296,8 +254,8 @@ export default function Comets() {
         fetch('/api/comets', { signal: ctrl.signal })
             .then(r => r.ok ? r.json() : null)
             .then(data => {
-                if (data?.ok && Array.isArray(data.comets)) {
-                    setLiveComets(mergeLiveData(data.comets));
+                if (!ctrl.signal.aborted && data?.ok && Array.isArray(data.comets) && data.comets.length) {
+                    trackedComets.setState(mergeLiveData(data.comets), true);
                 }
             })
             .catch((err) => {
@@ -318,29 +276,26 @@ export default function Comets() {
             console.warn('[Comets] fallo calculando posicion del Sol:', err);
         }
 
+        // Conservar un objetivo buscado aunque quede fuera de los cuatro más brillantes.
         return liveComets
-            .filter(c => c.active)
-            .map((comet) => {
-                const pos = getCometPosition(comet, time);
-                const info = getCometInfo(comet, time);
-                const spherePos = equatorialTo3D(pos.ra, pos.dec, COMET_RADIUS) as [number, number, number];
-
-                return {
+            .filter(c => c.active || c.name === selected)
+            .flatMap(comet => {
+                const object = resolveTrackedBody(comet.name, time, observer, []);
+                if (!object || (object.mag >= 6.5 && comet.name !== selected)) return [];
+                return [{
                     ...comet,
-                    ra: pos.ra,
-                    dec: pos.dec,
-                    pos: spherePos,
+                    ra: object.ra,
+                    dec: object.dec,
+                    pos: equatorialTo3D(object.ra, object.dec, COMET_RADIUS) as [number, number, number],
                     sunPos,
-                    magnitude: info.magnitude,
-                    visible: info.visible,
-                    tailAngle: info.tailAngle,
-                    description: info.description
-                };
+                    magnitude: object.mag,
+                    visible: object.mag < 6.5,
+                    tailAngle: comet.tailLength,
+                }];
             })
-            .filter((comet) => comet.visible && comet.magnitude <= 10)
-            .sort((a, b) => a.magnitude - b.magnitude)
+            .sort((a, b) => Number(b.name === selected) - Number(a.name === selected) || a.magnitude - b.magnitude)
             .slice(0, 4);
-    }, [liveComets, time, observer]);
+    }, [liveComets, time, observer, selected]);
 
     return (
         <group>

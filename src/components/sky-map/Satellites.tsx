@@ -10,13 +10,8 @@ import { useAppStore } from '@/stores/useAppStore';
 import { terrainHorizonRef } from '@/lib/skyRefs';
 import { horizonAltitudeAtAzimuth } from '@/lib/astronomy/horizonProfile';
 
-interface SatelliteData {
-    name: string;
-    tle1: string;
-    tle2: string;
-    color: string;
-    size: number;
-}
+import { currentOrbit, orbitValidAt, SATELLITE_OPTIONS, type SatelliteOrbit } from '@/lib/astronomy/satelliteTracks';
+import { openSatelliteTrack } from '@/components/panels/SkyTrack';
 
 type RenderKind = 'special' | 'starlink';
 type SatellitePoint = {
@@ -25,49 +20,12 @@ type SatellitePoint = {
     color: string;
     size: number;
     kind: RenderKind;
+    orbit?: SatelliteOrbit;
 };
 
-const SATELLITES_TLE: SatelliteData[] = [
-    {
-        name: 'ISS (Zarya)',
-        tle1: '1 25544U 98067A   26054.56458333  .00015000  00000-0  25000-3 0  9999',
-        tle2: '2 25544  51.6400 123.4500 0005000 270.0000 180.0000 15.5000000000001',
-        color: '#ffffff',
-        size: 50
-    },
-    {
-        name: 'Hubble Space Telescope',
-        tle1: '1 20580U 90037B   26054.50000000  .00001000  00000-0  10000-3 0  9999',
-        tle2: '2 20580  28.4700 250.1200 0003000 150.0000 210.0000 15.1000000000001',
-        color: '#aaddff',
-        size: 32
-    },
-    {
-        name: 'CSS Tiangong',
-        tle1: '1 48274U 21035A   26054.50000000  .00006000  00000-0  30000-3 0  9999',
-        tle2: '2 48274  41.4700 100.0000 0005000 200.0000 160.0000 15.7300000000001',
-        color: '#ff8833',
-        size: 40
-    },
-    {
-        name: 'NOAA 18',
-        tle1: '1 28654U 05018A   26054.50000000  .00000088  00000-0  50000-4 0  9999',
-        tle2: '2 28654  98.7000 150.1200 0012000 120.0000 240.0000 14.1000000000001',
-        color: '#aaffaa',
-        size: 28
-    }
-];
-
-// Fuentes de TLE en vivo para los "satelites especiales" -- antes solo la
-// ISS se actualizaba; Hubble/Tiangong/NOAA18 se quedaban para siempre con
-// el TLE hardcodeado de arriba (cada vez mas desfasado). Verificado que
-// Celestrak sirve los 4 NORAD ID individualmente antes de anadir esto.
-const LIVE_TLE_SOURCES: Array<{ match: string; endpoint: string; cacheKey: string; color: string; size: number }> = [
-    { match: 'ISS', endpoint: '/api/tle/iss', cacheKey: 'cosmos-atlas-tle-iss', color: '#ffffff', size: 50 },
-    { match: 'Hubble', endpoint: '/api/tle/hubble', cacheKey: 'cosmos-atlas-tle-hubble', color: '#aaddff', size: 32 },
-    { match: 'Tiangong', endpoint: '/api/tle/tiangong', cacheKey: 'cosmos-atlas-tle-tiangong', color: '#ff8833', size: 40 },
-    { match: 'NOAA 18', endpoint: '/api/tle/noaa18', cacheKey: 'cosmos-atlas-tle-noaa18', color: '#aaffaa', size: 28 },
-];
+const markers: Record<string, [string, number]> = {
+    iss: ['#ffffff', 50], hubble: ['#aaddff', 32], tiangong: ['#ff8833', 40], noaa18: ['#aaffaa', 28],
+};
 
 const RADIUS = 95;
 const MAX_SATS = 6000;
@@ -132,7 +90,7 @@ export default function Satellites() {
 
     function getCachedGmst(time: Date): number {
         const now = time.getTime();
-        if (now - gmstCacheRef.current.ts > 1000) {
+        if (Math.abs(now - gmstCacheRef.current.ts) >= 1000) {
             gmstCacheRef.current.value = satellite.gstime(time);
             gmstCacheRef.current.ts = now;
         }
@@ -159,45 +117,23 @@ export default function Satellites() {
         throw new Error('fetchWithTimeout: agotados los reintentos');
     }
 
-    // ── 1. Carga de TLEs ────────────────────────────────────────────────────
     useEffect(() => {
-        // Fallback inmediato con TLEs hardcodeados
-        const initial = SATELLITES_TLE.map(s => ({
-            name: s.name,
-            satrec: satellite.twoline2satrec(s.tle1, s.tle2),
-            color: s.color,
-            size: s.size,
-            kind: 'special' as const
-        }));
-        setSpecialSats(initial);
-        setSatelliteInfo({ loadedSpecial: initial.length });
-
-        // Mismo patron para los 4 satelites especiales: aplicar cache si esta
-        // fresco, y siempre intentar un fetch en background para sustituir el
-        // TLE hardcodeado por uno real y actualizado.
-        const applyLiveTLE = (matchName: string, color: string, size: number) => (t: string) => {
-            const lines = t.split('\n').filter(l => l.trim().length > 0);
-            if (lines.length >= 3) {
-                setSpecialSats(prev => [
-                    { name: lines[0].trim(), satrec: satellite.twoline2satrec(lines[1], lines[2]), color, size, kind: 'special' },
-                    ...prev.filter(s => !s.name.includes(matchName)),
-                ]);
+        if (!showSatellites) return;
+        let mounted = true;
+        const refresh = () => {
+            for (const { key } of SATELLITE_OPTIONS) {
+                currentOrbit(key).then(orbit => {
+                    if (!mounted) return;
+                    const [color, size] = markers[key];
+                    const sat: SatellitePoint = { name: orbit.name, orbit, satrec: orbit.satrec, color, size, kind: 'special' };
+                    setSpecialSats(previous => [sat, ...previous.filter(s => s.orbit?.key !== key)]);
+                }).catch(() => { /* Solo se renderizan TLE comprobados y dentro de su vigencia. */ });
             }
         };
-
-        for (const src of LIVE_TLE_SOURCES) {
-            const apply = applyLiveTLE(src.match, src.color, src.size);
-
-            // Usar cache localStorage si está fresco (<48h)
-            const cached = loadTLECache(src.cacheKey);
-            if (cached) apply(cached);
-
-            // Siempre intentar fetch en background para mantener TLEs actualizados
-            fetchWithTimeout(src.endpoint)
-                .then(t => { saveTLECache(src.cacheKey, t); apply(t); })
-                .catch(() => { /* sin red: cache o fallback ya aplicados */ });
-        }
-    }, [setSatelliteInfo]);
+        refresh();
+        const timer = setInterval(refresh, 2 * 3600000);
+        return () => { mounted = false; clearInterval(timer); };
+    }, [showSatellites]);
 
     useEffect(() => {
         setSatelliteInfo({ loadedSpecial: specialSats.length });
@@ -394,7 +330,7 @@ export default function Satellites() {
         renderedSatsRef.current.length = 0;
 
         allSats.forEach((sat, satIdx) => {
-            if (count >= MAX_SATS) return;
+            if (count >= MAX_SATS || (sat.orbit && !orbitValidAt(sat.orbit, currentTime))) return;
 
             const pv = satellite.propagate(sat.satrec, currentTime);
             if (!pv || !pv.position) return;
@@ -462,6 +398,11 @@ export default function Satellites() {
                 geometry={geometry}
                 material={material}
                 renderOrder={6}
+                onClick={e => {
+                    if (e.index === undefined || e.delta > 6) return;
+                    const orbit = renderedSatsRef.current[e.index]?.orbit;
+                    if (orbit) { e.stopPropagation(); openSatelliteTrack(orbit.key); }
+                }}
                 onPointerMove={(e) => {
                     if (e.index === undefined) return;
                     const sat = renderedSatsRef.current[e.index];

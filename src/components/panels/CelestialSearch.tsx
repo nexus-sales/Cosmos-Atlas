@@ -1,34 +1,20 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Crosshair, ExternalLink, Globe, History, Loader2, Search, Star, Trash2 } from 'lucide-react';
+import { Crosshair, ExternalLink, Globe, History, Loader2, Satellite, Search, Star, Trash2 } from 'lucide-react';
 
 import { useAppStore } from '@/stores/useAppStore';
-import { loadNGC, ngcToDSO, type NGCObject } from '@/lib/astronomy/ngc';
 import { resolveObjectName } from '@/lib/astronomy/sesame';
 import { useCatalog } from '@/stores/useCatalogStore';
-import { getSolarSystemPosition, SOLAR_SYSTEM_EPHEMERIS } from '@/lib/solarSystem';
-import type { Star as StarType, DSO } from '@/types/celestial';
+import { resolveTrackedBody } from '@/lib/astronomy/trackedBody';
+import { openSatelliteTrack } from './SkyTrack';
+import type { Star as StarType } from '@/types/celestial';
+
+import { useLocalSkySearch, type SearchResult } from '@/hooks/useLocalSkySearch';
 
 const SEARCH_HISTORY_KEY = 'cosmos-search-history';
 const MAX_HISTORY_ITEMS = 5;
 const MAX_HISTORY_BYTES = 10_000;
-
-interface SearchResult {
-    resultType: 'star' | 'dso' | 'error' | 'history';
-    source?: 'local' | 'simbad' | 'history';
-    name?: string;
-    constellation?: string;
-    ra?: number;
-    dec?: number;
-    mag?: number;
-    desc?: string;
-    color?: string;
-    baseSize?: number;
-    id?: string;
-    sizeArcmin?: number;
-    kind?: 'star' | 'dso' | 'planet';
-}
 
 function sanitizeHistoryItem(value: unknown): StarType | null {
     if (!value || typeof value !== 'object') return null;
@@ -66,14 +52,9 @@ function loadSearchHistory(): StarType[] {
 }
 
 export default function CelestialSearch() {
-    const [ngcObjects, setNgcObjects] = useState<NGCObject[]>([]);
-    useEffect(() => {
-        let active = true;
-        void loadNGC().then(objects => { if (active) setNgcObjects(objects); });
-        return () => { active = false; };
-    }, []);
     const [query, setQuery] = useState('');
-    const [results, setResults] = useState<SearchResult[]>([]);
+    const [remote, setRemote] = useState<SearchResult | null>(null);
+    const requestId = useRef(0);
     const [isSearching, setIsSearching] = useState(false);
     const [isOpen, setIsOpen] = useState(false);
     const [history, setHistory] = useState<StarType[]>([]);
@@ -81,16 +62,14 @@ export default function CelestialSearch() {
 
     const setTargetedObject = useAppStore((state) => state.setTargetedObject);
     const addSimbadObject = useAppStore((state) => state.addSimbadObject);
-    const stars = useCatalog((state) => state.stars);
-    const dsos = useCatalog((state) => state.dsos);
-    const localDsos = useMemo(() => {
-        const curatedIds = new Set(dsos.map(dso => dso.id.replace(/ /g, '').toLowerCase()));
-        const additional = ngcObjects
-            .filter(obj => obj.mag <= 10 && !curatedIds.has(obj.id.replace(/ /g, '').toLowerCase()))
-            .map(ngcToDSO);
-        return [...dsos, ...additional];
-    }, [dsos, ngcObjects]);
-    const solarSystemBodies = useCatalog((state) => state.solarSystemBodies);
+    const localResults = useLocalSkySearch(query);
+    const results = useMemo<SearchResult[]>(() => {
+        if (remote) return [remote];
+        if (query.trim().length < 2) {
+            return history.map(object => ({ resultType: 'history', name: object.name, desc: object.desc, object }));
+        }
+        return localResults;
+    }, [localResults, history, query, remote]);
 
     useEffect(() => {
         try {
@@ -128,58 +107,11 @@ export default function CelestialSearch() {
         localStorage.removeItem(SEARCH_HISTORY_KEY);
     };
 
-    const handleSearch = async (value: string) => {
+    const handleSearch = (value: string) => {
+        requestId.current++;
         setQuery(value);
-        if (value.length < 2) {
-            if (history.length > 0) {
-                setResults(history.map((item) => ({ ...item, resultType: 'history' as const, source: 'history' as const })));
-                setIsOpen(true);
-            } else {
-                setResults([]);
-            }
-            return;
-        }
-
-        const q = value.toLowerCase();
-
-        const starMatches: SearchResult[] = stars
-            .filter((star) => star.name.toLowerCase().includes(q) || star.constellation?.toLowerCase().includes(q))
-            .slice(0, 3)
-            .map((star) => ({ ...star, resultType: 'star' as const, source: 'local' as const }));
-
-        const dsoMatches: SearchResult[] = localDsos
-            .filter((dso) => dso.name.toLowerCase().includes(q) || dso.id?.toLowerCase().replace(/ /g, '').includes(q.replace(/ /g, '')))
-            .slice(0, 2)
-            .map((dso) => ({ ...dso, resultType: 'dso' as const, source: 'local' as const }));
-
-        const planetMatches = solarSystemBodies
-            .filter((body) =>
-                ['planet', 'moon'].includes(body.bodyKind) &&
-                body.name !== 'Tierra' &&
-                body.name.toLowerCase().includes(q) &&
-                Boolean(SOLAR_SYSTEM_EPHEMERIS[body.name])
-            )
-            .slice(0, 2)
-            .map((body) => {
-                const pos = getSolarSystemPosition(body.name);
-                if (!pos) return null;
-                return {
-                    resultType: 'star' as const,
-                    source: 'local' as const,
-                    name: body.name,
-                    ra: pos.ra,
-                    dec: pos.dec,
-                    mag: body.magVisual ?? 0,
-                    constellation: body.bodyKind === 'moon' ? 'Satélite del Sistema Solar' : 'Planeta del Sistema Solar',
-                    color: body.color,
-                    desc: body.shortDesc,
-                    baseSize: 1.5,
-                    kind: 'planet' as const,
-                };
-            })
-            .filter((item) => item !== null) as SearchResult[];
-
-        setResults([...planetMatches, ...starMatches, ...dsoMatches].slice(0, 6));
+        setRemote(null);
+        setIsSearching(false);
         setIsOpen(true);
     };
 
@@ -195,9 +127,11 @@ export default function CelestialSearch() {
     };
 
     const searchSimbad = async () => {
+        const id = ++requestId.current;
         setIsSearching(true);
         try {
             const data = await resolveObjectName(query);
+            if (requestId.current !== id) return;
 
             if (data && data.ra !== undefined && data.dec !== undefined) {
                 const newObj: StarType = {
@@ -213,27 +147,34 @@ export default function CelestialSearch() {
 
                 addSimbadObject(newObj);
                 saveToHistory(newObj);
-                setResults([{ ...newObj, resultType: 'dso', source: 'simbad' }]);
+                setRemote({ resultType: 'star', name: newObj.name, desc: newObj.desc, object: newObj });
             } else {
-                setResults([{ name: 'No encontrado en SIMBAD', resultType: 'error' }]);
+                setRemote({ name: 'No encontrado en SIMBAD', resultType: 'error' });
             }
         } catch (error) {
             console.error(error);
-            setResults([{ name: 'Error en conexión SIMBAD', resultType: 'error' }]);
+            if (requestId.current === id) setRemote({ name: 'Error en conexión SIMBAD', resultType: 'error' });
         } finally {
-            setIsSearching(false);
+            if (requestId.current === id) setIsSearching(false);
         }
     };
 
     const selectObject = (obj: SearchResult) => {
         if (obj.resultType === 'error') return;
-        if (obj.resultType === 'dso' && obj.source === 'local') {
-            setTargetedObject(obj as unknown as DSO);
+        if (obj.resultType === 'satellite') {
+            openSatelliteTrack(obj.key);
+        } else if (obj.resultType === 'body') {
+            const { time, observer, settings } = useAppStore.getState();
+            const target = resolveTrackedBody(obj.name, time, observer, useCatalog.getState().solarSystemBodies);
+            if (!target) {
+                setRemote({ name: 'Posición no disponible para esta fecha', resultType: 'error' });
+                return;
+            }
+            setTargetedObject(target, !settings.followTarget);
         } else {
-            const starObj = obj as StarType;
-            setTargetedObject(starObj);
-            if (obj.source === 'simbad') saveToHistory(starObj);
+            setTargetedObject(obj.object);
         }
+        setRemote(null);
         setIsOpen(false);
         setQuery('');
     };
@@ -245,16 +186,9 @@ export default function CelestialSearch() {
                 <input
                     type="text"
                     value={query}
-                    onChange={(event) => void handleSearch(event.target.value)}
+                    onChange={(event) => handleSearch(event.target.value)}
                     onKeyDown={onKeyDown}
-                    onFocus={() => {
-                        if (query.length < 2 && history.length > 0) {
-                            setResults(history.map((item) => ({ ...item, resultType: 'history' as const, source: 'history' as const })));
-                            setIsOpen(true);
-                        } else if (query.length >= 2) {
-                            setIsOpen(true);
-                        }
-                    }}
+                    onFocus={() => setIsOpen(true)}
                     placeholder="Explorar el Cosmos..."
                     className="w-full rounded-full border border-white/10 bg-white/5 py-1.5 pl-9 pr-4 font-mono text-[11px] text-white placeholder:text-white/20 transition-all focus:bg-white/10 focus:border-blue-500/50 focus:outline-none"
                 />
@@ -285,7 +219,9 @@ export default function CelestialSearch() {
                                     <div className="flex h-7 w-7 items-center justify-center rounded-full border border-white/10 bg-white/5">
                                         {result.resultType === 'error' ? (
                                             <ExternalLink className="h-3.5 w-3.5 text-red-400" />
-                                        ) : result.kind === 'planet' ? (
+                                        ) : result.resultType === 'satellite' ? (
+                                            <Satellite className="h-3.5 w-3.5 text-cyan-300" />
+                                        ) : result.resultType === 'body' ? (
                                             <Globe className="h-3.5 w-3.5 text-cyan-300" />
                                         ) : result.resultType === 'dso' ? (
                                             <Crosshair className="h-3.5 w-3.5 text-violet-300" />
@@ -299,7 +235,7 @@ export default function CelestialSearch() {
                                             {result.name}
                                         </div>
                                         <div className="truncate text-[11px] font-mono text-white/35">
-                                            {result.desc || result.constellation || 'Sin descripción'}
+                                            {result.desc || 'Sin descripción'}
                                         </div>
                                     </div>
                                 </div>

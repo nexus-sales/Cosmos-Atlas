@@ -52,7 +52,8 @@ interface AppState {
     selectedObject: CelestialObject | null;
     setSelectedObject: (obj: CelestialObject | null) => void;
     targetedObject: CelestialObject | null;
-    setTargetedObject: (obj: CelestialObject | null) => void;
+    centerOnce: boolean;
+    setTargetedObject: (obj: CelestialObject | null, centerOnce?: boolean) => void;
     pauseTargetTracking: () => void;
     time: Date;
     /** Igual que `time` pero solo cambia cuando cambia el MINUTO.
@@ -201,13 +202,15 @@ export const useAppStore = create<AppState>()(
                     foundChallenges: foundChallengesForObject(obj, state.foundChallenges, challenges),
                 }
             }),
-            pauseTargetTracking: () => set({ targetedObject: null, isFlying: false, warpFactor: 0 }),
+            pauseTargetTracking: () => set({ targetedObject: null, centerOnce: false, isFlying: false, warpFactor: 0 }),
             targetedObject: null,
-            setTargetedObject: (obj) => set((state) => {
+            centerOnce: false,
+            setTargetedObject: (obj, centerOnce = false) => set((state) => {
                 const challenges = useCatalog.getState().challenges
 
                 return {
                     targetedObject: obj,
+                    centerOnce,
                     selectedObject: obj,
                     foundChallenges: foundChallengesForObject(obj, state.foundChallenges, challenges),
                     followOrientation: obj ? false : state.followOrientation
@@ -219,6 +222,11 @@ export const useAppStore = create<AppState>()(
                 const prevMin = Math.floor(state.time.getTime() / 60000);
                 const newMin  = Math.floor(time.getTime() / 60000);
                 const timeMinute = prevMin === newMin ? state.timeMinute : new Date(newMin * 60000);
+                const marker = state.targetedObject;
+                // La marca de un paso se refiere al segundo exacto de la simulación.
+                if (marker?.kind === 'planet' && marker.symbol === '🛰' && state.time.getTime() !== time.getTime()) {
+                    return { time, timeMinute, targetedObject: null, centerOnce: false };
+                }
                 return { time, timeMinute };
             }),
             isLive: true,

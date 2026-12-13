@@ -27,6 +27,77 @@ async function enterAtlas(page: Page) {
 }
 
 test.describe('Cosmos Atlas visual journeys', () => {
+  test('recorrido 3D: previsualizar M42, girar, cancelar, simular y volver al directo', async ({ page }, testInfo) => {
+    test.setTimeout(120_000);
+    const mobile = testInfo.project.name === 'mobile-edge';
+    const errors: string[] = [];
+    page.on('pageerror', e => errors.push(e.message));
+    // Simular solo el DEM en el cliente. Un service worker activo puede
+    // resolver la solicitud antes de que page.route llegue a interceptarla.
+    await page.addInitScript((offline) => {
+      const request = window.fetch.bind(window);
+      window.fetch = (input, init) => {
+        const url = new URL(input instanceof Request ? input.url : String(input), location.href);
+        if (url.pathname !== '/api/horizon-profile') return request(input, init);
+        return Promise.resolve(offline
+          ? Response.json({ error: 'Sin conexión' }, { status: 503 })
+          : Response.json({ profile: Array.from({ length: 36 }, (_, i) =>
+            ({ azimuth: i * 10, altitude: 6 + 4 * Math.sin(i * Math.PI / 6) })) }));
+      };
+    }, mobile);
+    await enterAtlas(page);
+    if (mobile) await page.getByRole('button', { name: 'Buscar objeto', exact: true }).click();
+    await page.locator('input[placeholder="Explorar el Cosmos..."]:visible').fill('M42');
+    await page.getByRole('button', { name: /M42|Nebulosa de Orión/i }).first().click();
+    if (mobile) await page.getByRole('button', { name: 'Cerrar', exact: true }).click();
+    const open = page.getByRole('button', { name: 'Ver recorrido 3D' }).first();
+    await open.click();
+    const modal = page.getByRole('dialog', { name: /Orión|M42/i });
+    await expect(modal).toBeVisible({ timeout: 25_000 });
+    await expect(modal.getByText(mobile ? /Cálculo con horizonte plano/ : /Relieve estimado. No incluye/)).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('recorrido.png'), scale: 'css' });
+    expect(await modal.evaluate(e => e.scrollWidth <= e.clientWidth)).toBe(true);
+    const plot = modal.getByRole('img', { name: /Bóveda exterior/ });
+    const initial = await plot.getAttribute('data-rotation');
+    await plot.press('ArrowRight');
+    await expect(plot).not.toHaveAttribute('data-rotation', initial!);
+    if (mobile) {
+      const box = (await plot.boundingBox())!;
+      const cdp = await page.context().newCDPSession(page);
+      const points = (d: number) => [1, -1].map((sign, id) => ({
+        x: box.x + box.width / 2 + sign * d, y: box.y + box.height / 2, id: id + 1,
+      }));
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points(40) });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points(60) });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await expect.poll(async () => Number(await plot.getAttribute('data-scale'))).toBeGreaterThan(1);
+    }
+    await modal.getByRole('button', { name: 'Restablecer vista exterior' }).click();
+    await expect(plot).toHaveAttribute('data-rotation', initial!);
+    const slider = modal.getByRole('slider');
+    await slider.press('Home');
+    await page.keyboard.press('Escape');
+    await expect(modal).toBeHidden();
+    const live = page.getByRole('button', { name: 'Volver a la hora actual' });
+    await expect(live).toHaveCount(0);
+    await open.click();
+    await slider.press('Home');
+    await slider.press('ArrowRight');
+    await expect(slider).toHaveValue('1');
+    await modal.getByRole('button', { name: /Ver en el cielo a las 18:01/ }).click();
+    await expect(modal).toBeHidden();
+    await expect(live).toContainText('18:01');
+    await live.click();
+    await expect(live).toBeHidden();
+    await page.getByTitle('Abrir panel').first().click();
+    await page.getByText('Esta noche', { exact: true }).first().click();
+    await page.locator('article').getByRole('button', { name: 'Ver recorrido 3D' }).first().click();
+    await expect(page.getByRole('slider', { name: 'Hora del recorrido' })).toBeVisible();
+    await page.getByRole('button', { name: /Mejor hora/ }).click();
+    await page.getByRole('button', { name: 'Cerrar recorrido' }).click();
+    expect(errors).toEqual([]);
+  });
+
   test('desktop: bóveda, zoom, búsqueda real y sistema solar', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop-edge', 'Desktop-only journey');
     test.setTimeout(90_000);

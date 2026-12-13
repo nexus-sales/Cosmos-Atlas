@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { BookOpen, ChevronDown, ChevronUp, Heart, Navigation, X } from 'lucide-react';
 import { useAppStore } from '@/stores/useAppStore';
 import { useCatalog } from '@/stores/useCatalogStore';
+import { SkyTrackButton } from './SkyTrack';
 import { useCelestialVisibility } from '@/hooks/useCelestialVisibility';
 import { getConstellationDisplayName } from '@/data/constellationNames';
 import { getSolarSystemBodyByName } from '@/data/solarSystemCatalog';
@@ -31,6 +32,8 @@ function objectKindLabel(obj: CelestialObject) {
 }
 
 function objectTypeLabel(obj: CelestialObject) {
+    if (obj.kind === 'planet' && obj.symbol.startsWith('☄')) return 'Cometa';
+    if (obj.name === 'Sol') return 'Estrella';
     if (isConstellationTarget(obj)) return 'Constelacion';
     if ('constellation' in obj) return 'Estrella';
     if ('type' in obj) return obj.type === 'galaxy' ? 'Galaxia' : obj.type === 'nebula' ? 'Nebulosa' : 'Cumulo';
@@ -111,7 +114,7 @@ function buildDetails(
         { label: 'Brillo', value: magnitudeMeaning(selected.mag) },
         { label: 'AR/Dec', value: `${(selected.ra / 15).toFixed(2)}h ${selected.dec >= 0 ? '+' : ''}${selected.dec.toFixed(1)} deg` },
         { label: 'Ac/Alt', value: `${directionLabel(coords.az)} ${coords.az.toFixed(0)} deg / ${coords.alt >= 0 ? '+' : ''}${coords.alt.toFixed(0)} deg` },
-        { label: 'Ahora', value: altitudeMeaning(coords.alt) },
+        { label: 'Posición', value: coords.sight.state === 'clear' ? altitudeMeaning(coords.alt) : coords.sight.label },
     ];
 
     if ('constellation' in selected) {
@@ -207,7 +210,7 @@ export default function MobileObjectSheet() {
     const toggleFavorite = useAppStore((state) => state.toggleFavorite);
     const sidebarOpen = useAppStore((state) => state.sidebarOpen);
     const solarSystemBodies = useCatalog((state) => state.solarSystemBodies);
-    const coords = useCelestialVisibility(selected?.ra ?? 0, selected?.dec ?? 0);
+    const coords = useCelestialVisibility(selected?.ra ?? 0, selected?.dec ?? 0, selected?.kind === 'planet' ? selected.name : undefined);
 
     if (!selected || sidebarOpen) return null;
 
@@ -215,7 +218,7 @@ export default function MobileObjectSheet() {
     const isFavorite = favorites.includes(id);
     const isTargeted = targetedObject?.name === selected.name;
     const accent = selected.color || '#60a5fa';
-    const visible = coords.alt > 0;
+    const visible = coords.sight.clear;
     const isStar = 'constellation' in selected;
     const solarSystemInfo = !isStar && !('type' in selected) && !isConstellationTarget(selected)
         ? getSolarSystemBodyByName(selected.name, solarSystemBodies)
@@ -298,8 +301,8 @@ export default function MobileObjectSheet() {
                                 <span className="rounded border border-white/10 bg-white/6 px-2 py-0.5 text-[11px] font-bold uppercase tracking-[0.18em] text-white/45">
                                     {objectTypeLabel(selected)}
                                 </span>
-                                <span className={cn('text-[11px] font-bold uppercase tracking-[0.16em]', visible ? 'text-emerald-300' : 'text-rose-300')}>
-                                    {visible ? 'Visible' : 'Oculto'}
+                                <span className={cn('text-[11px] font-semibold leading-tight', visible ? 'text-emerald-300' : 'text-rose-300')}>
+                                    {coords.sight.label}
                                 </span>
                             </div>
                             <h2 className="mt-1 truncate text-3xl font-bold tracking-tight text-white">
@@ -365,6 +368,7 @@ export default function MobileObjectSheet() {
                         </button>
                     </div>
 
+                    <SkyTrackButton object={selected} />
                     <AnimatePresence initial={false}>
                         {expanded && (
                             <motion.div

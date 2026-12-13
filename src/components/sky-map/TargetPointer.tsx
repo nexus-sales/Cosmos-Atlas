@@ -61,7 +61,7 @@ export default function TargetPointer() {
             const mag = targetedObject.mag;
             const magLabel = `${mag >= 0 ? '+' : ''}${mag.toFixed(2)}`;
             const decLabel = `${targetedObject.dec >= 0 ? '+' : ''}${targetedObject.dec.toFixed(1)}°`;
-            telemetryRef.current.innerText = `MAG ${magLabel} | RA ${targetedObject.ra.toFixed(1)}° DEC ${decLabel}`;
+            telemetryRef.current.innerText = !Number.isFinite(mag) ? targetedObject.name : `MAG ${magLabel} | RA ${targetedObject.ra.toFixed(1)}° DEC ${decLabel}`;
         }
     });
 

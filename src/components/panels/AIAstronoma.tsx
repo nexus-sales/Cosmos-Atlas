@@ -7,6 +7,10 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { cn } from '@/lib/utils';
 import { getKidFact } from '@/data/kidFacts';
 import { getConstellationDisplayName } from '@/data/constellationNames';
+import { useTerrain } from '@/hooks/useTerrain';
+import { sightLine, type HorizonPoint } from '@/lib/astronomy/horizonProfile';
+import { isTrackedBody } from '@/lib/astronomy/trackedBody';
+import { movingHorizontal } from '@/lib/astronomy/domePlan';
 import { getCelestialVisibility } from '@/lib/astronomy/celestialVisibility';
 import type { DSO, Planet, Star } from '@/types/celestial';
 import { useCatalog } from '@/stores/useCatalogStore';
@@ -22,7 +26,7 @@ interface NarrationBrief {
     message: string;
     voice: string;
     tags: string[];
-    visible: boolean;
+    sight: ReturnType<typeof sightLine>;
     observing: string;
     events: string;
 }
@@ -186,9 +190,12 @@ function buildKidNarration(
     const title = kind === 'constellation' ? getConstellationDisplayName(obj.name) : obj.name;
     const surprise = enrichment?.funFact || getKidFact(obj.name, isStar(obj), isPlanet(obj));
     const simpleContext = enrichment?.longDescription || enrichment?.description || scienceContext(kind, obj);
-    const visibleLine = brief.visible
-        ? `Ahora mismo esta en el cielo: mira hacia donde marca el atlas y fijate en su brillo.`
-        : `Ahora esta bajo el horizonte desde tu ubicacion, pero puedes viajar en el tiempo del atlas para verlo aparecer.`;
+    const visibleLine = {
+        clear: 'Está por encima del relieve estimado. Mira hacia donde marca el atlas.',
+        blocked: 'El terreno parece taparlo. Prueba otra hora en el atlas.',
+        unknown: 'Está sobre el horizonte, pero falta comprobar si el terreno lo tapa.',
+        below: 'Está bajo el horizonte. Prueba otra hora en el atlas.',
+    }[brief.sight.state];
 
     return [
         `${title}: ${surprise}`,
@@ -215,19 +222,25 @@ function buildNarrationBrief(
     observer: { lat: number; lon: number },
     time: Date,
     bortleScale: number,
+    profile: HorizonPoint[],
 ): NarrationBrief {
-    const cacheKey = buildNarrationBriefCacheKey(obj, observer, time, bortleScale);
+    const moving = obj.kind === 'planet' && isTrackedBody(obj.name);
+    const visibility = moving
+        ? { ...movingHorizontal(obj.name, observer, time), eventsLabel: 'Consulta los cruces en el recorrido 3D' }
+        : getCelestialVisibility(obj.ra, obj.dec, observer, time);
+    const coords = { alt: visibility.alt, az: visibility.az };
+    const sight = sightLine(coords.alt, coords.az, profile);
+    const cacheKey = [buildNarrationBriefCacheKey(obj, observer, time, bortleScale), sight.state].join(':');
     const cached = narrationBriefCache.get(cacheKey);
     if (cached) return cached;
 
     const kind = getObjectKind(obj);
-    const visibility = getCelestialVisibility(obj.ra, obj.dec, observer, time);
-    const coords = { alt: visibility.alt, az: visibility.az };
     const events = visibility.eventsLabel;
-    const visible = coords.alt > 0;
     const azCardinal = cardinalFromAzimuth(coords.az);
     const magnitude = formatMagnitude(obj.mag);
-    const observing = observingAdvice(kind, obj, coords.alt, bortleScale);
+    const observing = sight.state === 'blocked'
+        ? 'El perfil del terreno indica una obstrucción en esa dirección. Comprueba otra hora.'
+        : observingAdvice(kind, obj, coords.alt, bortleScale);
     const context = scienceContext(kind, obj);
     const title = kind === 'constellation' ? getConstellationDisplayName(obj.name) : obj.name;
     const typeLabel =
@@ -236,7 +249,8 @@ function buildNarrationBrief(
                 : kind === 'constellation' ? 'Constelacion'
                     : isDso(obj) ? obj.type.toUpperCase() : 'Objeto';
 
-    const subtitle = `${typeLabel} | ${visibilityText(coords.alt)} | Az ${coords.az.toFixed(0)}° ${azCardinal}`;
+    const altitudeText = sight.state === 'clear' ? visibilityText(coords.alt) : sight.label;
+    const subtitle = `${typeLabel} | ${altitudeText} | Az ${coords.az.toFixed(0)}° ${azCardinal}`;
     const tags = [
         magnitude,
         `RA ${(obj.ra / 15).toFixed(2)} h`,
@@ -246,10 +260,8 @@ function buildNarrationBrief(
 
     const message = [
         context,
-        visible
-            ? `Ahora esta a ${coords.alt.toFixed(1)} grados de altura, hacia ${azCardinal}; es una posicion ${coords.alt > 30 ? 'comoda' : 'exigente'} para observar.`
-            : `Desde tu posicion aun no ha salido: su altura es ${coords.alt.toFixed(1)} grados.`,
-        `Ventana aproximada: ${events}.`,
+        [sight.label, coords.alt.toFixed(1), 'grados de altura hacia', azCardinal + '.'].join(' '),
+        (moving ? '' : 'Horizonte astronómico sin relieve. ') + events + '.',
         observing,
     ].join(' ');
 
@@ -259,7 +271,7 @@ function buildNarrationBrief(
         message,
         voice: `${title}. ${message}`,
         tags,
-        visible,
+        sight,
         observing,
         events,
     });
@@ -315,6 +327,7 @@ export default function AIAstronoma() {
     const sidebarOpen = useAppStore((s) => s.sidebarOpen);
     const observer = useAppStore((s) => s.observer);
     const time = useAppStore((s) => s.timeMinute);
+    const { profile } = useTerrain();
     const targetedObject = useAppStore((s) => s.targetedObject);
     const focusedConstellation = useAppStore((s) => s.focusedConstellation);
     const globalAiMessage = useAppStore((s) => s.aiMessage);
@@ -338,7 +351,7 @@ export default function AIAstronoma() {
     const lastMessageRef = useRef<string>('');
     const narratorReadyRef = useRef(false);
     const chatEndRef = useRef<HTMLDivElement | null>(null);
-    const currentSelection = selected || targetedObject;
+    const currentSelection = selected || (targetedObject?.kind === 'planet' && targetedObject.symbol === '🛰' ? null : targetedObject);
 
     useEffect(() => {
         const openFromHeader = () => {
@@ -397,8 +410,8 @@ export default function AIAstronoma() {
 
     const currentBrief = useMemo(() => {
         if (!currentSelection) return null;
-        return buildNarrationBrief(currentSelection, observer, time, bortleScale);
-    }, [currentSelection, observer, time, bortleScale]);
+        return buildNarrationBrief(currentSelection, observer, time, bortleScale, profile);
+    }, [currentSelection, observer, time, bortleScale, profile]);
 
     useEffect(() => {
         synthRef.current = window.speechSynthesis;
@@ -590,8 +603,8 @@ export default function AIAstronoma() {
         }
 
         if (nextMessage && nextMessage !== lastMessageRef.current) {
-            lastMessageRef.current = nextMessage;
             const timer = setTimeout(() => {
+                lastMessageRef.current = nextMessage;
                 setBrief(nextBrief);
                 setMessage(nextBrief ? nextBrief.message : nextMessage);
                 setShowBubble(true);
@@ -629,8 +642,8 @@ export default function AIAstronoma() {
         <div className={cn(
             'fixed z-[60] flex flex-col items-end gap-3 pointer-events-none',
             'transition-[right] md:bottom-24',
-            // En escritorio el panel lateral mide 52 px plegado y 340 px abierto: no taparlo.
-            sidebarOpen ? 'md:right-[356px]' : 'md:right-[68px]',
+            // Reservar la columna de zoom y centrado entre el asistente y el panel.
+            sidebarOpen ? 'md:right-[404px]' : 'md:right-[116px]',
             sidebarOpen && !chatOpen ? 'hidden md:flex' : 'bottom-24 right-4'
         )}>
             <AnimatePresence>
@@ -756,7 +769,7 @@ export default function AIAstronoma() {
             </AnimatePresence>
 
             <AnimatePresence>
-                {showBubble && message && (
+                {showBubble && message && !chatOpen && (!brief || brief === currentBrief) && (
                     <motion.div
                         initial={{ opacity: 0, scale: 0.8, y: 10 }}
                         animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -767,7 +780,11 @@ export default function AIAstronoma() {
                             synthRef.current?.cancel();
                             setIsSpeaking(false);
                         }}
-                        className="atlas-panel pointer-events-auto w-[min(360px,calc(100vw-2rem))] cursor-pointer rounded-2xl rounded-br-none !border-cyan-500/30 p-4 transition-transform active:scale-95"
+                        className={cn(
+                            'atlas-panel pointer-events-auto w-[min(360px,calc(100vw-2rem))] max-h-[calc(100dvh-15rem)] overflow-y-auto md:max-w-[calc(50vw-9rem)] cursor-pointer rounded-2xl rounded-br-none !border-cyan-500/30 p-4 transition-transform active:scale-95',
+                            // La ficha inferior ya muestra el objeto en móvil. El resto de avisos deja libre el zoom.
+                            selected ? 'max-md:hidden' : 'max-md:mr-12 max-md:max-w-[calc(100vw-5rem)]'
+                        )}
                     >
                         <div className="flex items-start gap-3">
                             <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-400" />
@@ -788,8 +805,8 @@ export default function AIAstronoma() {
                                 <BriefMetric
                                     icon={<Eye className="h-3 w-3" />}
                                     label="Visibilidad"
-                                    value={brief.visible ? 'Visible' : 'No visible'}
-                                    tone={brief.visible ? 'good' : 'bad'}
+                                    value={brief.sight.label}
+                                    tone={brief.sight.state === 'unknown' ? 'neutral' : brief.sight.clear ? 'good' : 'bad'}
                                 />
                                 <BriefMetric
                                     icon={<Gauge className="h-3 w-3" />}

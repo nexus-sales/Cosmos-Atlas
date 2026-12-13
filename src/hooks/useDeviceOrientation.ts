@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useSyncExternalStore } from 'react';
 
 export type OrientationPermission = 'idle' | 'granted' | 'denied' | 'unavailable';
 
@@ -158,8 +158,11 @@ function detectGyroscopeSupport(): boolean {
     return isMobile || isIPadDesktopUA;
 }
 
+// El soporte del navegador no cambia durante la sesión. La primera vista móvil
+// debe coincidir con la del servidor antes de mostrar los controles de sensores.
+const subscribeSupport = () => () => {};
 export function useDeviceOrientation() {
-    const [isSupported] = useState<boolean>(() => detectGyroscopeSupport());
+    const isSupported = useSyncExternalStore(subscribeSupport, detectGyroscopeSupport, () => false);
     const [permission, setPermission] = useState<OrientationPermission>('idle');
     // Estado interno del filtro — se inicializa en el primer evento
 

@@ -1,6 +1,6 @@
 import type { Star } from '@/types/celestial';
 
-const GUIDE_POINT_PATTERN = /-St\d+$/i;
+export const GUIDE_POINT_PATTERN = /-St\d+$/i;
 
 export function angularSeparationDeg(
     a: { ra: number; dec: number },

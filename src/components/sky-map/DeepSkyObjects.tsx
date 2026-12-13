@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { useCatalog } from '@/stores/useCatalogStore';
 import { equatorialTo3D, equToHor } from '@/lib/astronomy/transforms';
 import { useAppStore } from '@/stores/useAppStore';
-import { horizonAltitudeAtAzimuth } from '@/lib/astronomy/horizonProfile';
-import { terrainHorizonRef } from '@/lib/skyRefs';
+import { sightLine } from '@/lib/astronomy/horizonProfile';
+import { useTerrain } from '@/hooks/useTerrain';
 import { Billboard, Html } from '@react-three/drei';
 import { DSOType, DSO } from '@/types/celestial';
 import { getDSOImage, preloadDSOImage } from '@/data/dsoImages';
@@ -204,7 +204,7 @@ function DSOItem({ dso, wideFieldLabel, aboveHorizon }: { dso: DSOData; wideFiel
     const volumeIntensity = THREE.MathUtils.clamp(THREE.MathUtils.mapLinear(camFov, 45, 20, 0, 1), 0, 1);
     const spriteIntensity = (1.0 - volumeIntensity * 0.25) * visibility;
 
-    if (visibility < 0.02 && camFov > DETAIL_LABEL_FOV) return null;
+    if (!aboveHorizon || (visibility < 0.02 && camFov > DETAIL_LABEL_FOV)) return null;
 
     return (
         <group position={dso.pos}>
@@ -274,6 +274,7 @@ function DSOItem({ dso, wideFieldLabel, aboveHorizon }: { dso: DSOData; wideFiel
 }
 
 export default function DeepSkyObjects() {
+    const { profile } = useTerrain();
     const DSO_RADIUS = 94;
     const dsos = useCatalog(s => s.dsos);
 
@@ -291,10 +292,10 @@ export default function DeepSkyObjects() {
             .filter((dso) => {
                 // Cuenta el relieve real: un objeto tras la montaña tampoco se nombra.
                 const { alt, az } = equToHor(dso.ra, dso.dec, observer.lat, observer.lon, time);
-                return alt > Math.max(0, horizonAltitudeAtAzimuth(terrainHorizonRef.current, az));
+                return sightLine(alt, az, profile).clear;
             })
             .map((dso) => dso.id),
-    ), [dsos, observer.lat, observer.lon, time]);
+    ), [dsos, observer.lat, observer.lon, time, profile]);
     // El tope de etiquetas se reparte solo entre lo que está sobre el horizonte.
     const wideFieldLabelIds = useMemo(
         () => selectWideFieldLabelIds(dsos.filter((dso) => aboveHorizonIds.has(dso.id))),

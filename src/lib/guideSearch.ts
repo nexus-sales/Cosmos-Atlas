@@ -6,9 +6,9 @@ import type { DSO, Observer, Planet, Star } from '@/types/celestial';
 
 export type SortMode = 'magnitude' | 'altitude';
 
-export type StarWithAlt = Star & { alt: number };
-export type DSOWithAlt = DSO & { alt: number };
-export type PlanetWithAlt = Planet & { alt: number; phaseInfo?: string };
+export type StarWithAlt = Star & { alt: number; az: number };
+export type DSOWithAlt = DSO & { alt: number; az: number };
+export type PlanetWithAlt = Planet & { alt: number; az: number; phaseInfo?: string };
 
 export interface GuideSearchCatalog {
     stars: Star[];
@@ -65,12 +65,12 @@ export function computeGuideSearch(input: GuideSearchInput): GuideSearchResult {
 
     const allStars = stars
         .filter(matchStar)
-        .map(s => ({ ...s, alt: equToHor(s.ra, s.dec, observer.lat, observer.lon, date).alt }))
+        .map(s => ({ ...s, ...equToHor(s.ra, s.dec, observer.lat, observer.lon, date) }))
         .sort(sortFn);
 
     const allDSOs = dsos
         .filter(matchDSO)
-        .map(d => ({ ...d, alt: equToHor(d.ra, d.dec, observer.lat, observer.lon, date).alt }))
+        .map(d => ({ ...d, ...equToHor(d.ra, d.dec, observer.lat, observer.lon, date) }))
         .sort(sortFn);
 
     const allPlanets = Object.keys(SOLAR_SYSTEM_EPHEMERIS)
@@ -81,7 +81,7 @@ export function computeGuideSearch(input: GuideSearchInput): GuideSearchResult {
 
     const allConstellations = constellationTargets
         .filter(c => matchName(c.name) || matchName(getConstellationDisplayName(c.name)))
-        .map(c => ({ ...c, alt: equToHor(c.ra, c.dec, observer.lat, observer.lon, date).alt }))
+        .map(c => ({ ...c, ...equToHor(c.ra, c.dec, observer.lat, observer.lon, date) }))
         .sort((a, b) => {
             if (sortBy === 'altitude') return b.alt - a.alt;
             return getConstellationDisplayName(a.name).localeCompare(getConstellationDisplayName(b.name));

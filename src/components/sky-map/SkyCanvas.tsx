@@ -1,5 +1,6 @@
 'use client';
 
+import { useTrackPreview } from '@/components/panels/SkyTrack';
 import { Canvas, useThree, useFrame } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
@@ -430,6 +431,7 @@ function OcularAdaptation() {
 
 
 export default function SkyCanvas() {
+    const preview = useTrackPreview();
     const selectedObject = useAppStore((state) => state.selectedObject);
     const targetedObject = useAppStore((state) => state.targetedObject);
     const followTarget = useAppStore((state) => state.settings.followTarget);
@@ -543,6 +545,7 @@ export default function SkyCanvas() {
             <CameraBackground />
 
             <Canvas
+                frameloop={preview ? 'never' : 'always'}
                 dpr={[1, maxDpr]}
                 shadows={{ type: THREE.PCFShadowMap }}
                 gl={{

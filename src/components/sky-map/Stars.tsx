@@ -5,13 +5,14 @@ import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import { STARS } from '@/data/stars';
-import { equatorialTo3D } from '@/lib/astronomy/transforms';
+import { equatorialTo3D, equToHor } from '@/lib/astronomy/transforms';
 import { useAppStore } from '@/stores/useAppStore';
 import type { ThreeEvent } from '@react-three/fiber';
-import { sunHorRef, terrainHorizonRef } from '@/lib/skyRefs';
+import { sunHorRef } from '@/lib/skyRefs';
 import { starDayDimming } from '@/lib/astronomy/skyBrightness';
-import { horizonAltitudeAtAzimuth } from '@/lib/astronomy/horizonProfile';
-import { getLST } from '@/lib/astronomy/time';
+import { GUIDE_POINT_PATTERN } from '@/lib/astronomy/starIdentification';
+import { sightLine } from '@/lib/astronomy/horizonProfile';
+import { useTerrain } from '@/hooks/useTerrain';
 
 const starVertexShader = `
   attribute float size;
@@ -95,13 +96,6 @@ const starFragmentShader = `
 
 const RADIUS = 98;
 
-function isStarAboveTerrain(pos: [number, number, number], euler: THREE.Euler): boolean {
-    const v = new THREE.Vector3(...pos).applyEuler(euler);
-    const alt = THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(v.y / RADIUS, -1, 1)));
-    const az = (THREE.MathUtils.radToDeg(Math.atan2(v.x, -v.z)) + 360) % 360;
-    return alt > horizonAltitudeAtAzimuth(terrainHorizonRef.current, az);
-}
-
 // ── Umbral de raycasting adaptativo al FOV ───────────────────────────────────
 // A FOV ancho (cielo completo) usamos un umbral grande para facilitar el click.
 // A FOV estrecho (zoom) lo reducimos para evitar seleccionar la estrella equivocada.
@@ -117,49 +111,58 @@ function getRaycastThreshold(fov: number): number {
 function DynamicStarLabels({
     visibleStars,
     starPositions,
-    euler,
+    above,
 }: {
     visibleStars: typeof STARS;
     starPositions: [number, number, number][];
-    euler: THREE.Euler;
+    above: boolean[];
 }) {
-    const camFov   = useAppStore(s => s.camFov);
+    const layer = useRef<HTMLCanvasElement>(null);
+    const group = useRef<THREE.Group>(null);
+    const projected = useMemo(() => new THREE.Vector3(), []);
+    const matrix = useMemo(() => new THREE.Matrix4(), []);
     const nightMode = useAppStore(s => s.settings.nightMode);
 
-    const overallOpacity = THREE.MathUtils.clamp(
-        THREE.MathUtils.mapLinear(camFov, 80, 50, 0, 1), 0.1, 1
-    );
+    // Una sola superficie para todos los nombres. El vuelo o el cambio de hora
+    // no debe montar y desmontar cientos de raíces React independientes.
+    useFrame(({ camera, size, gl }) => {
+        const canvas = layer.current;
+        if (!canvas || !group.current || !size.width || !size.height) return;
+        const ratio = Math.min(2, gl.getPixelRatio());
+        const width = Math.round(size.width * ratio), height = Math.round(size.height * ratio);
+        if (canvas.width !== width || canvas.height !== height) {
+            canvas.width = width;
+            canvas.height = height;
+        }
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+        ctx.clearRect(0, 0, size.width, size.height);
+        ctx.font = '500 11px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = nightMode ? '#ff5555' : '#e0e8ff';
+        ctx.shadowColor = '#000';
+        ctx.shadowBlur = 3;
+        const fov = (camera as THREE.PerspectiveCamera).fov;
+        const threshold = THREE.MathUtils.mapLinear(fov, 75, 20, 1.2, 5);
+        const opacity = THREE.MathUtils.clamp((80 - fov) / 30, 0.1, 1);
+        group.current.updateWorldMatrix(true, false);
+        matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(group.current.matrixWorld);
+        for (let i = 0; i < visibleStars.length; i++) {
+            const star = visibleStars[i];
+            if (!above[i] || star.mag > threshold || GUIDE_POINT_PATTERN.test(star.name)) continue;
+            projected.fromArray(starPositions[i]).applyMatrix4(matrix);
+            if (Math.abs(projected.z) > 1 || Math.abs(projected.x) > 1 || Math.abs(projected.y) > 1) continue;
+            ctx.globalAlpha = THREE.MathUtils.clamp((threshold - star.mag) / 1.5, 0, 1) * opacity;
+            ctx.fillText(star.name, (1 + projected.x) * size.width / 2, (1 - projected.y) * size.height / 2 + 17);
+        }
+    });
 
     return (
-        <group renderOrder={50}>
-            {visibleStars.map((star, i) => {
-                const magThreshold = THREE.MathUtils.mapLinear(camFov, 75, 20, 1.2, 5.0);
-                if (star.mag > magThreshold) return null;
-
-                const pos = starPositions[i];
-                if (!isStarAboveTerrain(pos, euler)) return null;
-
-                const color   = nightMode ? '#ff4444' : '#e0e8ff';
-                const opacity = THREE.MathUtils.clamp(
-                    THREE.MathUtils.mapLinear(magThreshold - star.mag, 0, 1.0, 0, 1), 0, 1
-                ) * overallOpacity;
-
-                return (
-                    <Html key={star.name} position={pos} center distanceFactor={15} zIndexRange={[150, 50]}>
-                        <div
-                            className="font-sans font-medium tracking-[0.05em] pointer-events-none select-none translate-y-3.5 text-center"
-                            style={{
-                                color,
-                                opacity,
-                                fontSize: '10px',
-                                textShadow: '0 1px 4px rgba(0,0,0,0.8)',
-                            }}
-                        >
-                            {star.name}
-                        </div>
-                    </Html>
-                );
-            })}
+        <group ref={group}>
+            <Html fullscreen style={{ pointerEvents: 'none' }} zIndexRange={[8, 0]}>
+                <canvas aria-hidden="true" ref={layer} className="block h-full w-full" />
+            </Html>
         </group>
     );
 }
@@ -175,15 +178,7 @@ export default function Stars() {
     const setTargetedObject = useAppStore(s => s.setTargetedObject);
     const { raycaster } = useThree();
 
-    const euler = useMemo(() => {
-        const lst = getLST(timeMinute, observer.lon);
-        return new THREE.Euler(
-            THREE.MathUtils.degToRad(observer.lat - 90),
-            THREE.MathUtils.degToRad(-lst),
-            0,
-            'XYZ'
-        );
-    }, [observer.lat, observer.lon, timeMinute]);
+    const { profile } = useTerrain();
 
     const limitingMag = 7.0 - (bortleScale - 1) * 0.6;
 
@@ -264,6 +259,11 @@ export default function Stars() {
         raycaster.params.Points = { threshold: getRaycastThreshold(camFov) };
     });
 
+    const above = useMemo(() => visibleStars.map(star => {
+        const { alt, az } = equToHor(star.ra, star.dec, observer.lat, observer.lon, timeMinute);
+        return sightLine(alt, az, profile).clear;
+    }), [visibleStars, observer, timeMinute, profile]);
+
     // ── Handlers de interacción directa sobre la nube de puntos ─────────────
     const handlePointerMove = (e: ThreeEvent<PointerEvent>) => {
         e.stopPropagation();
@@ -274,7 +274,7 @@ export default function Stars() {
         }
         if (e.index === undefined || e.index >= visibleStars.length) return;
         const pos  = starPositions[e.index];
-        if (!isStarAboveTerrain(pos, euler)) {
+        if (!above[e.index] || GUIDE_POINT_PATTERN.test(visibleStars[e.index].name)) {
             setHovered(null);
             document.body.style.cursor = 'default';
             return;
@@ -292,7 +292,7 @@ export default function Stars() {
 
     const selectStar = (index: number) => {
         if (index < 0 || index >= visibleStars.length) return;
-        if (!isStarAboveTerrain(starPositions[index], euler)) return;
+        if (!above[index] || GUIDE_POINT_PATTERN.test(visibleStars[index].name)) return;
         setTargetedObject(visibleStars[index]);
     };
 
@@ -349,6 +349,7 @@ export default function Stars() {
             {/* Tooltip hover — un solo nodo HTML, sin meshes invisibles */}
             {hovered && (
                 <Html
+                    style={{ pointerEvents: 'none' }}
                     position={hovered.pos}
                     distanceFactor={120}
                     zIndexRange={[100, 0]}
@@ -367,7 +368,7 @@ export default function Stars() {
                 </Html>
             )}
 
-            <DynamicStarLabels visibleStars={visibleStars} starPositions={starPositions} euler={euler} />
+            <DynamicStarLabels visibleStars={visibleStars} starPositions={starPositions} above={above} />
         </group>
     );
 }

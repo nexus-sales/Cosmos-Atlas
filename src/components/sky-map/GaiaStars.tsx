@@ -202,7 +202,7 @@ export default function GaiaStars() {
                     blending={THREE.NormalBlending}
                 />
             </points>
-            <Html fullscreen zIndexRange={[5, 0]}>
+            <Html fullscreen style={{ pointerEvents: 'none' }} zIndexRange={[5, 0]}>
                 <div className="pointer-events-none absolute bottom-4 left-4 rounded border border-white/10 bg-black/55 px-2 py-1 font-mono text-[8px] text-white/40 backdrop-blur-sm">
                     {loadState === 'loading' ? 'GAIA DR3 · consultando ESA…' : loadState === 'error' ? 'GAIA DR3 no disponible · Hipparcos activo' : `GAIA DR3 · LOD ${lod.level} · ${sources.length.toLocaleString('es-ES')} fuentes`}
                 </div>

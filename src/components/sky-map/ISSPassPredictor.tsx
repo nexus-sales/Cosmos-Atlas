@@ -17,9 +17,10 @@ import { X } from 'lucide-react';
 import { useAppStore } from '@/stores/useAppStore';
 import { cn } from '@/lib/utils';
 
-// ── TLE de reserva (se sobreescribe con datos frescos de Celestrak) ──────────
-const FALLBACK_TLE1 = '1 25544U 98067A   26054.56458333  .00015000  00000-0  25000-3 0  9999';
-const FALLBACK_TLE2 = '2 25544  51.6400 123.4500 0005000 270.0000 180.0000 15.5000000000001';
+import { currentOrbit, orbitValidAt, type SatelliteOrbit } from '@/lib/astronomy/satelliteTracks';
+import { useTerrain } from '@/hooks/useTerrain';
+import { horizonAltitudeAtAzimuth, type HorizonPoint } from '@/lib/astronomy/horizonProfile';
+import { openSatelliteTrack } from '@/components/panels/SkyTrack';
 
 const RADIUS = 95; // igual que Satellites.tsx
 
@@ -67,6 +68,7 @@ function azElTo3D(az: number, el: number, r = RADIUS): [number, number, number] 
 function predictPasses(
     satrec: satellite.SatRec,
     observer: { lat: number; lon: number },
+    now: Date, profile: HorizonPoint[], orbit: SatelliteOrbit,
     hoursAhead = 24,
 ): ISSPass[] {
     const obs: satellite.GeodeticLocation = {
@@ -74,7 +76,6 @@ function predictPasses(
         latitude:  satellite.degreesToRadians(observer.lat),
         height: 0,
     };
-    const now  = new Date();
     const step = 30; // segundos
     const totalSteps = (hoursAhead * 3600) / step;
 
@@ -86,13 +87,15 @@ function predictPasses(
         const t = new Date(now.getTime() + i * step * 1000);
         const { az, el } = getAzEl(satrec, t, obs);
 
-        if (!inPass && el > 0) {
+        if (!orbitValidAt(orbit, t)) break;
+        const limit = horizonAltitudeAtAzimuth(profile, az);
+        if (!inPass && el > limit) {
             inPass = true; riseTime = t; riseAz = az;
             maxEl = el; maxTime = t; maxAz = az;
         }
         if (inPass) {
             if (el > maxEl) { maxEl = el; maxTime = t; maxAz = az; }
-            if (el <= 0) {
+            if (el <= limit) {
                 inPass = false;
                 if (maxEl > 5) {
                     passes.push({ riseTime, setTime: t, maxEl, maxTime, riseAz, setAz: az, maxAz });
@@ -147,10 +150,11 @@ export default function ISSPassPredictor() {
     const nightMode = useAppStore((s) => s.settings.nightMode);
     const showSatellites = useAppStore((s) => s.settings.showSatellites);
 
-    const [satrec, setSatrec] = useState<satellite.SatRec | null>(null);
-    const [passes, setPasses] = useState<ISSPass[]>([]);
-    const [arcPoints, setArcPoints] = useState<ArcPoint[]>([]);
-    const [now, setNow] = useState(new Date());
+    const [orbit, setOrbit] = useState<SatelliteOrbit | null>(null);
+    const now = useAppStore(s => s.time);
+    const minute = useAppStore(s => s.timeMinute);
+    const { profile } = useTerrain();
+    const satrec = orbit && orbitValidAt(orbit, minute) ? orbit.satrec : null;
     const [panelHidden, setPanelHidden] = useState(false);
 
     const lineRef    = useRef<THREE.Line>(null);
@@ -158,43 +162,22 @@ export default function ISSPassPredictor() {
     const lastPosRef = useRef({ az: 0, el: -90 });
     const lastCalcTs = useRef(0);
 
-    // Carga de TLE
     useEffect(() => {
-        const fallback = satellite.twoline2satrec(FALLBACK_TLE1, FALLBACK_TLE2);
-        // Usar functional update o retrasar no ayuda con el error linter si es síncrono en el cuerpo.
-        // Lo movemos a un microtask para silenciar el warning y asegurar que no hay recursión de renders.
-        Promise.resolve().then(() => setSatrec(fallback));
+        if (!showSatellites) return;
+        let mounted = true;
+        const refresh = () => currentOrbit('iss').then(value => {
+            if (mounted) setOrbit(value);
+        }).catch(() => { /* Sin datos válidos no hay predicción. */ });
+        void refresh();
+        const timer = setInterval(refresh, 2 * 3600000);
+        return () => { mounted = false; clearInterval(timer); };
+    }, [showSatellites]);
 
-        fetch('https://celestrak.org/NORAD/elements/gp.php?CATNR=25544&FORMAT=tle')
-            .then(r => r.text())
-            .then(t => {
-                const lines = t.split('\n').filter(l => l.trim());
-                if (lines.length >= 3) setSatrec(satellite.twoline2satrec(lines[1], lines[2]));
-            })
-            .catch(() => {});
-    }, []);
-
-    // Predecir pasos cuando cambia TLE u observador
-    useEffect(() => {
-        if (!satrec) return;
-        
-        // Ejecutamos en un microtask para evitar el warning de cascading render (setState en el efecto)
-        const ps = predictPasses(satrec, observer);
-        Promise.resolve().then(() => {
-            setPasses(ps);
-            if (ps.length > 0) {
-                const arc = buildArc(satrec, ps[0], observer);
-                setArcPoints(arc);
-            }
-        });
-    }, [satrec, observer]);
-
-    // Tick de cuenta atrás (1/s)
-    useEffect(() => {
-        const id = setInterval(() => setNow(new Date()), 1000);
-        return () => clearInterval(id);
-    }, []);
-
+    const passes = useMemo(() => satrec && orbit && showSatellites
+        ? predictPasses(satrec, observer, new Date(minute.getTime() - 12 * 60_000), profile, orbit)
+            .filter(pass => pass.setTime > minute) : [], [minute, satrec, observer, profile, orbit, showSatellites]);
+    const arcPoints = useMemo(() => satrec && passes[0] ? buildArc(satrec, passes[0], observer) : [],
+        [satrec, passes, observer]);
     const nextPass = passes[0] ?? null;
     const msUntilRise = nextPass ? nextPass.riseTime.getTime() - now.getTime() : Infinity;
     const ongoing   = msUntilRise < 0 && nextPass && now < nextPass.setTime;
@@ -215,8 +198,8 @@ export default function ISSPassPredictor() {
     // Actualizar posición del dot en el frame (max 1 propagación/2s)
     useFrame(() => {
         if (!dotRef.current || !satrec) return;
-        const ts = Date.now();
-        if (ts - lastCalcTs.current < 2000) return;
+        const ts = now.getTime();
+        if (Math.abs(ts - lastCalcTs.current) < 1000) return;
         lastCalcTs.current = ts;
 
         const obs: satellite.GeodeticLocation = {
@@ -224,10 +207,10 @@ export default function ISSPassPredictor() {
             latitude:  satellite.degreesToRadians(observer.lat),
             height: 0,
         };
-        const { az, el } = getAzEl(satrec, new Date(), obs);
+        const { az, el } = getAzEl(satrec, now, obs);
         lastPosRef.current = { az, el };
 
-        if (el > 0 && showArc) {
+        if (el > horizonAltitudeAtAzimuth(profile, az) && showArc) {
             const [x, y, z] = azElTo3D(az, el);
             dotRef.current.position.set(x, y, z);
             dotRef.current.visible = true;
@@ -268,7 +251,7 @@ export default function ISSPassPredictor() {
 
             {/* Panel UI */}
             {!panelHidden && (
-            <Html fullscreen style={{ pointerEvents: 'none' }}>
+            <Html fullscreen zIndexRange={[32, 0]} style={{ pointerEvents: 'none' }}>
                 <div className="absolute bottom-6 right-4 z-30 pointer-events-auto w-[188px]">
                     <div
                         className={cn(
@@ -341,6 +324,8 @@ export default function ISSPassPredictor() {
                             {nextPass.setTime.toLocaleTimeString('es-ES',{ hour:'2-digit', minute:'2-digit' })}
                         </div>
 
+                        <button type="button" className="mt-2 min-h-9 w-full rounded-lg border border-cyan-200/20 text-xs text-cyan-100 hover:bg-cyan-200/10"
+                            onClick={() => openSatelliteTrack('iss', nextPass.maxTime)}>Ver paso en 3D</button>
                         {/* Pasos siguientes */}
                         {passes.length > 1 && (
                             <div className="mt-2 pt-1.5 border-t border-white/5 flex flex-col gap-0.5">

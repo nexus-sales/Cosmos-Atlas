@@ -1,9 +1,15 @@
 'use client';
 
 import { useThree, useFrame } from '@react-three/fiber';
-import { useRef } from 'react';
+import { useMemo, useRef } from 'react';
+import { useStore } from 'zustand';
+import * as Astronomy from 'astronomy-engine';
+import { trackedComets, trackedEquatorial } from '@/lib/astronomy/trackedBody';
+import { SOLAR_SYSTEM_EPHEMERIS } from '@/lib/solarSystem';
 import * as THREE from 'three';
 import { useAppStore } from '@/stores/useAppStore';
+import { terrainHorizonRef } from '@/lib/skyRefs';
+import { sightLine } from '@/lib/astronomy/horizonProfile';
 import { getLST } from '@/lib/astronomy/time';
 import { equatorialTo3D, equToHor } from '@/lib/astronomy/transforms';
 import { targetSkyFov } from '@/lib/astronomy/skyZoom';
@@ -23,6 +29,18 @@ export default function CameraNavigator({
 }: CameraNavigatorProps) {
     const { camera } = useThree();
     const targetedObject = useAppStore((s) => s.targetedObject);
+    const movingName = targetedObject?.kind === 'planet' ? targetedObject.name : undefined;
+    const minute = useAppStore(s => movingName ? s.timeMinute : null);
+    const location = useAppStore(s => movingName ? s.observer : null);
+    const comets = useStore(trackedComets, list => movingName && !Object.hasOwn(SOLAR_SYSTEM_EPHEMERIS, movingName) ? list : null);
+    // Actualizar la posición sin volver a iniciar el vuelo o descartar el zoom manual.
+    // Los satélites y centros de constelación conservan las coordenadas recibidas.
+    const equatorial = useMemo(() => {
+        if (!movingName || !minute || !location) return null;
+        if (!comets && !Object.hasOwn(SOLAR_SYSTEM_EPHEMERIS, movingName)) return null;
+        return trackedEquatorial(movingName, minute, location);
+    }, [movingName, minute, location, comets]);
+    const centerOnce = useAppStore(s => s.centerOnce);
     const followTarget = useAppStore((s) => s.settings.followTarget);
     const setCamFov = useAppStore((state) => state.setCamFov);
     const setIsFlying = useAppStore((state) => state.setIsFlying);
@@ -51,7 +69,7 @@ export default function CameraNavigator({
     }
 
     useFrame((_, delta) => {
-        if (!followTarget || !targetedObject) {
+        if ((!followTarget && !centerOnce) || !targetedObject) {
             if (isFlying.current) {
                 setIsFlying(false);
                 setWarpFactor(0);
@@ -62,16 +80,21 @@ export default function CameraNavigator({
             return;
         }
 
-        if (targetedObject && targetedObject !== prevTarget.current) {
+        const { ra, dec } = equatorial ?? targetedObject;
+        if (targetedObject !== prevTarget.current) {
             isFlying.current = true;
             trackingRef.current = true;
             const { time, observer } = useAppStore.getState();
 
             // Comprobar si el objeto está bajo el horizonte y avisar al usuario
-            const altData = equToHor(targetedObject.ra, targetedObject.dec, observer.lat, observer.lon, time);
-            if (altData.alt < -3) {
-                const altStr = altData.alt.toFixed(0);
-                setSubHorizonAlert(`${targetedObject.name} está bajo el horizonte (${altStr}°)`);
+            const position = equatorial && movingName && Object.hasOwn(SOLAR_SYSTEM_EPHEMERIS, movingName)
+                ? Astronomy.Horizon(time, new Astronomy.Observer(observer.lat, observer.lon, 0), ra / 15, dec, 'normal')
+                : null;
+            const { alt, az } = position ? { alt: position.altitude, az: position.azimuth }
+                : equToHor(ra, dec, observer.lat, observer.lon, time);
+            const sight = sightLine(alt, az, terrainHorizonRef.current);
+            if (!sight.clear) {
+                setSubHorizonAlert([targetedObject.name, sight.label, alt.toFixed(1) + '°'].join(' · '));
                 // Auto-limpiar el aviso tras 6 segundos
                 setTimeout(() => setSubHorizonAlert(null), 6000);
             } else {
@@ -85,7 +108,7 @@ export default function CameraNavigator({
                 'XYZ',
             );
             const rotMatrix = new THREE.Matrix4().makeRotationFromEuler(euler);
-            const [ex, ey, ez] = equatorialTo3D(targetedObject.ra, targetedObject.dec, 1);
+            const [ex, ey, ez] = equatorialTo3D(ra, dec, 1);
             const targetWorldDir = new THREE.Vector3(ex, ey, ez).applyMatrix4(rotMatrix).normalize();
             targetCamPosRef.current = targetWorldDir.clone().negate().multiplyScalar(0.01);
 
@@ -147,6 +170,7 @@ export default function CameraNavigator({
             }
 
             if (bezierT.current >= 1) {
+                if (centerOnce && !followTarget) useAppStore.getState().pauseTargetTracking();
                 isFlying.current = false;
                 setIsFlying(false);
                 setWarpFactor(0);
@@ -159,9 +183,7 @@ export default function CameraNavigator({
                 setCamFov(cam.fov);
             }
 
-            // Settled tracking: snap tightly to keep up with sky rotation
-            camera.position.copy(targetCamPosRef.current);
-            // Refresh target pos to follow sky rotation
+            // Usar el mismo instante que el mapa en este fotograma.
             const { time, observer } = useAppStore.getState();
             const lst = getLST(time, observer.lon);
             const euler = new THREE.Euler(
@@ -169,9 +191,10 @@ export default function CameraNavigator({
                 THREE.MathUtils.degToRad(-lst), 0, 'XYZ',
             );
             const rotMatrix = new THREE.Matrix4().makeRotationFromEuler(euler);
-            const [ex, ey, ez] = equatorialTo3D(targetedObject.ra, targetedObject.dec, 1);
+            const [ex, ey, ez] = equatorialTo3D(ra, dec, 1);
             const dir = new THREE.Vector3(ex, ey, ez).applyMatrix4(rotMatrix).normalize();
-            targetCamPosRef.current = dir.clone().negate().multiplyScalar(0.01);
+            targetCamPosRef.current.copy(dir).negate().multiplyScalar(0.01);
+            camera.position.copy(targetCamPosRef.current);
         }
 
         camera.lookAt(0, 0, 0);

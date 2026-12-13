@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
+import { useClockRevision, useTrackPreview } from './SkyTrack';
 import { useAppStore } from '@/stores/useAppStore';
 import { Clock, Play, Pause, RotateCcw } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -22,21 +23,22 @@ const PRESET_JUMPS = [
 ];
 
 export default function TimeTravelControls({ embedded = false }: { embedded?: boolean }) {
+    const revision = useClockRevision();
+    return <ClockControls key={revision} embedded={embedded} />;
+}
+
+function ClockControls({ embedded }: { embedded: boolean }) {
     const setTime = useAppStore((s) => s.setTime);
     const isLive = useAppStore((s) => s.isLive);
     const setIsLive = useAppStore((s) => s.setIsLive);
     const storeTime = useAppStore((s) => s.time);
 
+    const preview = useTrackPreview();
     const [expanded, setExpanded] = useState(false);
     const [offsetDays, setOffsetDays] = useState(0);
     const [playing, setPlaying] = useState(false);
     const [speedIdx, setSpeedIdx] = useState(1);
-    // refMs mirrors refMsRef for use during render (refs cannot be read in render)
-    const [refMs, setRefMs] = useState(0);
-
-    // Refs for use inside intervals (avoid stale closures)
-    // Initialized to 0; always assigned via storeTime.getTime() before use
-    const refMsRef = useRef(0);
+    const refMsRef = useRef(storeTime.getTime());
     const offsetDaysRef = useRef(0);
     const playIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -50,7 +52,6 @@ export default function TimeTravelControls({ embedded = false }: { embedded?: bo
         if (isLive) {
             const now = storeTime.getTime();
             refMsRef.current = now;
-            setRefMs(now);
             setIsLive(false);
         }
     };
@@ -87,7 +88,7 @@ export default function TimeTravelControls({ embedded = false }: { embedded?: bo
 
     // Playback animation
     useEffect(() => {
-        if (playing) {
+        if (playing && !preview) {
             const daysPerTick = SPEEDS[speedIdx].daysPerSec * (50 / 1000);
             playIntervalRef.current = setInterval(() => {
                 const newOffset = offsetDaysRef.current + daysPerTick;
@@ -99,11 +100,9 @@ export default function TimeTravelControls({ embedded = false }: { embedded?: bo
         return () => {
             if (playIntervalRef.current) clearInterval(playIntervalRef.current);
         };
-    }, [playing, speedIdx, setTime]);
+    }, [playing, speedIdx, setTime, preview]);
 
-    // Display date: when live, use the store time (updated by the live interval)
-    const displayMs = isLive ? storeTime.getTime() : refMs + offsetDays * 86_400_000;
-    const displayDate = new Date(displayMs);
+    const displayDate = storeTime;
 
     const formatOffset = () => {
         if (Math.abs(offsetDays) < 0.042) return '±0';

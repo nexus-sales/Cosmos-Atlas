@@ -3,6 +3,8 @@
 import { CONSTELLATIONS } from '@/data/constellations';
 import { getConstellationDisplayName } from '@/data/constellationNames';
 import { useCatalog } from '@/stores/useCatalogStore';
+import { useTerrain } from '@/hooks/useTerrain';
+import { sightLine } from '@/lib/astronomy/horizonProfile';
 import { useAppStore } from '@/stores/useAppStore';
 import { Search, Star as StarIcon, Orbit, CloudFog, Sparkles, X, Globe2, Share2, ChevronDown, Pin, PinOff } from 'lucide-react';
 import { useState, useMemo, useRef, useEffect } from 'react';
@@ -141,7 +143,17 @@ function InfoCard({ obj }: { obj: Star | DSO | Planet }) {
 // Max items shown per section when no active search query
 const MAX_PER_SECTION = 40;
 
+function HorizonIndicator({ position }: { position: { alt: number; az: number } }) {
+    const { profile } = useTerrain();
+    const sight = sightLine(position.alt, position.az, profile);
+    const title = [sight.label, 'Alt. ' + position.alt.toFixed(1) + '°',
+        profile.length ? 'Relieve ' + sight.terrain.toFixed(1) + '°' : 'Horizonte plano'].join(' · ');
+    const tone = { clear: 'bg-emerald-400', blocked: 'bg-amber-400', below: 'bg-white/25', unknown: 'border border-sky-300' };
+    return <span role="img" aria-label={title} title={title} className={cn('ml-0.5 size-2 shrink-0 rounded-full', tone[sight.state])} />;
+}
+
 export default function GuideTab() {
+    const { status } = useTerrain();
     const [search, setSearch] = useState('');
     const [filter, setFilter] = useState<Filter>('all');
     const [sortBy, setSortBy] = useState<'magnitude' | 'altitude'>('magnitude');
@@ -349,6 +361,12 @@ export default function GuideTab() {
     return (
         <div className="flex flex-col gap-3">
 
+            <p className="text-[11px] leading-relaxed text-white/65">
+                {status === 'ready' ? <>
+                    <span className="text-emerald-300">● Sobre el relieve</span> · <span className="text-amber-200">● Tras el relieve</span>
+                </> : <span className="text-sky-200">○ {status === 'loading' ? 'Calculando relieve…' : 'Relieve sin comprobar'}</span>}
+                {' · '}<span className="text-white/50">● Bajo el horizonte</span>
+            </p>
             {/* Buscador */}
             <div className="relative">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/40" />
@@ -536,8 +554,7 @@ export default function GuideTab() {
                                                 )}
                                             </div>
                                             <span className="text-[11px] text-white/40 shrink-0 font-mono">{planet.mag.toFixed(1)}</span>
-                                            <div suppressHydrationWarning title={planet.alt > 0 ? `Visible \u00b7 Alt ${planet.alt.toFixed(0)}\u00b0` : 'Bajo el horizonte'}
-                                                className={cn('w-1.5 h-1.5 rounded-full shrink-0 ml-0.5', planet.alt > 0 ? 'bg-emerald-400 shadow-[0_0_4px_rgba(52,211,153,0.7)]' : 'bg-white/15')} />
+                                            <HorizonIndicator position={planet} />
                                         </button>
                                         {active && <InfoCard obj={planet} />}
                                     </div>
@@ -575,8 +592,7 @@ export default function GuideTab() {
                                             <span className="text-[11px] text-white/35 shrink-0 italic hidden sm:block truncate max-w-[64px]">
                                                 {getConstellationDisplayName(star.constellation)}
                                             </span>
-                                            <div suppressHydrationWarning title={star.alt > 0 ? `Visible \u00b7 Alt ${star.alt.toFixed(0)}\u00b0` : 'Bajo el horizonte'}
-                                                className={cn('w-1.5 h-1.5 rounded-full shrink-0 ml-0.5', star.alt > 0 ? 'bg-emerald-400 shadow-[0_0_4px_rgba(52,211,153,0.7)]' : 'bg-white/15')} />
+                                            <HorizonIndicator position={star} />
                                         </button>
                                         {active && <InfoCard obj={star} />}
                                     </div>
@@ -639,14 +655,7 @@ export default function GuideTab() {
                                         >
                                             <span className="text-[11px] text-indigo-400/60 shrink-0">&#10038;</span>
                                             <span className="text-[13px] font-semibold flex-1 truncate">{getConstellationDisplayName(c.name)}</span>
-                                            <div
-                                                suppressHydrationWarning
-                                                title={c.alt > 0 ? `Visible \u00b7 Alt ${c.alt.toFixed(0)}\u00b0` : 'Bajo el horizonte'}
-                                                className={cn(
-                                                    'w-1.5 h-1.5 rounded-full shrink-0 ml-0.5',
-                                                    c.alt > 0 ? 'bg-emerald-400 shadow-[0_0_4px_rgba(52,211,153,0.7)]' : 'bg-white/15'
-                                                )}
-                                            />
+                                            <HorizonIndicator position={c} />
                                         </button>
                                         {active && <InfoCard obj={c} />}
                                     </div>
@@ -675,7 +684,7 @@ export default function GuideTab() {
                             symbol: '\u2727',
                             color: '#60a5fa'
                         };
-                        const { alt } = equToHor(obj.ra, obj.dec, observer.lat, observer.lon, time);
+                        const position = equToHor(obj.ra, obj.dec, observer.lat, observer.lon, time);
                         const active = isTargeted(obj);
                         return (
                             <div key="remote-result">
@@ -688,8 +697,7 @@ export default function GuideTab() {
                                         <span className="text-[13px] font-bold truncate">{obj.name}</span>
                                         <span className="text-[11px] text-blue-400/60 font-mono tracking-tighter uppercase">{visibleRemoteResult.type || 'Objeto'}</span>
                                     </div>
-                                    <div suppressHydrationWarning title={alt > 0 ? `Visible \u00b7 Alt ${alt.toFixed(0)}\u00b0` : 'Bajo el horizonte'}
-                                        className={cn('w-1.5 h-1.5 rounded-full shrink-0 ml-0.5', alt > 0 ? 'bg-emerald-400 shadow-[0_0_4px_rgba(52,211,153,0.7)]' : 'bg-white/15')} />
+                                    <HorizonIndicator position={position} />
                                 </button>
                                 {active && <InfoCard obj={obj} />}
                             </div>
@@ -709,7 +717,7 @@ export default function GuideTab() {
 
 function DSOSection({ title, items, total, isOpen, onToggle, isTargeted, onSelect, isPinned, onTogglePinned, sectionRef, sectionStyle }: {
     title: string;
-    items: (DSO & { alt: number })[];
+    items: (DSO & { alt: number; az: number })[];
     total: number;
     isOpen: boolean;
     onToggle: () => void;
@@ -772,14 +780,7 @@ function DSOSection({ title, items, total, isOpen, onToggle, isTargeted, onSelec
                                                 <span className="text-[11px] text-white/40 font-mono">{dso.id}</span>
                                             </div>
                                             <span className="text-[11px] text-white/40 shrink-0 font-mono">{dso.mag.toFixed(1)}</span>
-                                            <div
-                                                suppressHydrationWarning
-                                                title={dso.alt > 0 ? `Visible \u00b7 Alt ${dso.alt.toFixed(0)}\u00b0` : 'Bajo el horizonte'}
-                                                className={cn(
-                                                    'w-1.5 h-1.5 rounded-full shrink-0 ml-0.5 transition-shadow duration-300',
-                                                    dso.alt > 0 ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]' : 'bg-white/15'
-                                                )}
-                                            />
+                                            <HorizonIndicator position={dso} />
                                         </button>
                                         <AnimatePresence>
                                             {active && (

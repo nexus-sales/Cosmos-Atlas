@@ -7,6 +7,7 @@ import { Globe, Heart, Moon as MoonIcon, MousePointer2, Navigation, Rocket, Star
 
 import { useAppStore } from '@/stores/useAppStore';
 import { useCatalog } from '@/stores/useCatalogStore';
+import { SkyTrackButton } from './SkyTrack';
 import { useCelestialVisibility } from '@/hooks/useCelestialVisibility';
 import { getKidFact } from '@/data/kidFacts';
 import { getSolarSystemBodyByName } from '@/data/solarSystemCatalog';
@@ -24,7 +25,7 @@ export default function ObjectInfoTab({ onGoToGuide }: { onGoToGuide?: () => voi
     const kidsMode = useAppStore((state) => state.settings.kidsMode);
     const time = useAppStore((state) => state.timeMinute);
     const solarSystemBodies = useCatalog((state) => state.solarSystemBodies);
-    const coords = useCelestialVisibility(selected?.ra || 0, selected?.dec || 0);
+    const coords = useCelestialVisibility(selected?.ra || 0, selected?.dec || 0, selected?.kind === 'planet' ? selected.name : undefined);
 
     const id = selected ? ('id' in selected ? selected.id : selected.name) : '';
     const isFavorite = favorites.includes(id);
@@ -52,9 +53,9 @@ export default function ObjectInfoTab({ onGoToGuide }: { onGoToGuide?: () => voi
         ? getSolarSystemBodyByName(selected.name, solarSystemBodies)
         : undefined;
 
-    const typeLabel = isConstellation ? 'CONSTELACIÓN' : isStar ? 'ESTRELLA' : isMoon ? 'SATÉLITE' : isPlanet ? 'PLANETA' : ((selected as DSO)?.type?.toUpperCase?.() ?? 'OBJETO');
+    const typeLabel = isConstellation ? 'CONSTELACIÓN' : isStar ? 'ESTRELLA' : isMoon ? 'SATÉLITE' : selected?.name === 'Sol' ? 'ESTRELLA' : selected?.kind === 'planet' && selected.symbol.startsWith('☄') ? 'COMETA' : isPlanet ? 'PLANETA' : ((selected as DSO)?.type?.toUpperCase?.() ?? 'OBJETO');
     const accentColor = isConstellation ? '#a78bfa' : isStar ? '#60a5fa' : (isPlanet || isMoon) ? '#00f2ff' : '#a78bfa';
-    const isVisible = coords.alt > 0;
+    const isVisible = coords.sight.clear;
     const solarSystemDate = time.toLocaleDateString('es-ES', { month: 'short', year: 'numeric' });
     const primaryDescription = solarSystemInfo?.shortDesc || selected?.desc || '';
 
@@ -223,7 +224,7 @@ export default function ObjectInfoTab({ onGoToGuide }: { onGoToGuide?: () => voi
                                 ? <Eye className="h-3.5 w-3.5 text-emerald-400" />
                                 : <EyeOff className="h-3.5 w-3.5 text-red-400" />}
                             <span className={`text-[11px] font-bold uppercase tracking-[0.2em] ${isVisible ? 'text-green-400' : 'text-red-400'}`}>
-                                {isVisible ? 'Visible ahora' : 'Bajo el horizonte'}
+                                {coords.sight.label}
                             </span>
                         </div>
 
@@ -241,6 +242,7 @@ export default function ObjectInfoTab({ onGoToGuide }: { onGoToGuide?: () => voi
                                 </div>
                             </div>
                         </div>
+                        <SkyTrackButton object={selected} />
                     </div>
 
                     {solarSystemInfo && (

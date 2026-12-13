@@ -1,11 +1,6 @@
-/**
- * Factory para rutas API de proxy de TLE (Two-Line Element) por NORAD ID.
- * Cadena de fuentes con fallback:
- *   1. celestrak.org (GP API, puede dar 403 desde servidores)
- *   2. celestrak.com (mirror, puede estar caído)
- *   3. tle.ivanstanojevic.me (JSON API open, muy fiable como fallback)
- */
-
+// Se valida cada respuesta antes de almacenarla. Las estaciones espaciales
+// pueden tener segmentos futuros, así que para ellas se intenta AMSAT primero.
+import { validatedTle } from '@/lib/astronomy/satelliteTracks';
 import { NextResponse } from 'next/server';
 import { checkRateLimit, isAllowedOrigin, rateLimitResponse } from '@/lib/server/rateLimit';
 
@@ -26,16 +21,14 @@ async function fetchTlePlain(url: string, timeoutMs = 5000): Promise<string> {
                 'Accept': 'text/plain,*/*',
             },
         });
-        clearTimeout(timer);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const text = await res.text();
         if (text.split('\n').filter(l => l.trim()).length < 3) {
             throw new Error('Response too short to be valid TLE data');
         }
         return text;
-    } catch (err) {
+    } finally {
         clearTimeout(timer);
-        throw err;
     }
 }
 
@@ -52,24 +45,30 @@ async function fetchTleIvanstanojevic(catnr: string, timeoutMs = 5000): Promise<
             signal: controller.signal,
             headers: { 'User-Agent': 'CosmosAtlas/1.0 (educational planetarium)' },
         });
-        clearTimeout(timer);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const json = await res.json() as { name?: string; line1?: string; line2?: string };
         if (!json.line1 || !json.line2) throw new Error('Missing line1/line2 in JSON response');
         // Reconstruct TLE text format
         const name = (json.name ?? `CATNR ${catnr}`).padEnd(24).slice(0, 24).trimEnd();
         return `${name}\n${json.line1}\n${json.line2}\n`;
-    } catch (err) {
+    } finally {
         clearTimeout(timer);
-        throw err;
     }
 }
 
-/**
- * Crea un handler GET que sirve el TLE de un NORAD ID concreto, con
- * fallback entre celestrak.org, celestrak.com y tle.ivanstanojevic.me.
- * Cache en proceso para no saturar fuentes externas.
- */
+const bulletinUrl = 'https://www.amsat.org/tle/dailytle.txt';
+let bulletin: { ts: number; data: Promise<string> } | undefined;
+
+function dailyBulletin() {
+    if (bulletin && Date.now() - bulletin.ts < 3600000) return bulletin.data;
+    const data = fetchTlePlain(bulletinUrl).catch(err => {
+        bulletin = undefined;
+        throw err;
+    });
+    bulletin = { ts: Date.now(), data };
+    return data;
+}
+
 export function createTleRouteHandler(catnr: string, label: string, cacheTtlMs = 2 * 3600 * 1000) {
     let cache: { ts: number; data: string } | null = null;
 
@@ -88,27 +87,22 @@ export function createTleRouteHandler(catnr: string, label: string, cacheTtlMs =
         const limit = await checkRateLimit(request, { namespace: `tle-${label}`, max: 30, windowMs: 10 * 60_000 });
         if (!limit.ok) return rateLimitResponse(limit);
 
-        try {
-            const text = await fetchTleIvanstanojevic(catnr);
-            cache = { ts: Date.now(), data: text };
-            return response(text, 'tle.ivanstanojevic.me');
-        } catch (err) {
-            console.warn(`[/api/tle/${label}] ivanstanojevic failed:`, (err as Error).message);
-        }
-
-        // ── Fuentes plain-text (celestrak) ────────────────────────────────────
-        const plainSources = [
-            `https://celestrak.org/NORAD/elements/gp.php?CATNR=${catnr}&FORMAT=tle`,
-            `https://celestrak.com/NORAD/elements/gp.php?CATNR=${catnr}&FORMAT=tle`,
+        const amsat = { name: 'amsat.org', get: dailyBulletin };
+        const individual = { name: 'tle.ivanstanojevic.me', get: () => fetchTleIvanstanojevic(catnr) };
+        const stations = catnr === '25544' || catnr === '48274';
+        const sources = [
+            ...(stations ? [amsat, individual] : [individual, amsat]),
+            ...['celestrak.org', 'celestrak.com'].map(name => ({
+                name, get: () => fetchTlePlain('https://' + name + '/NORAD/elements/gp.php?CATNR=' + catnr + '&FORMAT=tle'),
+            })),
         ];
-
-        for (const url of plainSources) {
+        for (const source of sources) {
             try {
-                const text = await fetchTlePlain(url);
+                const text = validatedTle(catnr, await source.get());
                 cache = { ts: Date.now(), data: text };
-                return response(text, new URL(url).host);
+                return response(text, source.name);
             } catch (err) {
-                console.warn(`[/api/tle/${label}] failed ${url}:`, (err as Error).message);
+                console.warn('[/api/tle/' + label + '] ' + source.name, (err as Error).message);
             }
         }
 

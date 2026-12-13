@@ -3,7 +3,6 @@ import * as Astronomy from 'astronomy-engine';
 import type { Planet } from '@/types/celestial';
 import type { SolarSystemBody } from '@/data/solarSystemCatalog';
 import { getSolarSystemBodyByName } from '@/data/solarSystemCatalog';
-import { equToHor } from '@/lib/astronomy/transforms';
 
 export const SOLAR_SYSTEM_EPHEMERIS: Record<string, { body: Astronomy.Body; symbol: string; fallbackColor: string; fallbackDesc: string }> = {
     Mercurio: { body: Astronomy.Body.Mercury, symbol: '☿', fallbackColor: '#b0b0b0', fallbackDesc: 'Planeta más cercano al Sol.' },
@@ -51,9 +50,9 @@ export function buildSolarSystemTarget(
     lat: number,
     lon: number,
     catalogBodies: SolarSystemBody[]
-): (Planet & { alt: number; phaseInfo?: string }) | null {
+): (Planet & { alt: number; az: number; phaseInfo?: string }) | null {
     const config = SOLAR_SYSTEM_EPHEMERIS[name];
-    if (!config) return null;
+    if (!Object.hasOwn(SOLAR_SYSTEM_EPHEMERIS, name)) return null;
 
     try {
         const obs = new Astronomy.Observer(lat, lon, 0);
@@ -62,7 +61,7 @@ export function buildSolarSystemTarget(
         const ra = eq.ra * 15;
         const dec = eq.dec;
         const dist = eq.dist;
-        const { alt } = equToHor(ra, dec, lat, lon, date);
+        const { altitude: alt, azimuth: az } = Astronomy.Horizon(date, obs, eq.ra, dec, 'normal');
         const catalog = getSolarSystemCatalogBody(name, catalogBodies);
 
         let desc = catalog?.shortDesc || config.fallbackDesc;
@@ -88,7 +87,7 @@ export function buildSolarSystemTarget(
             color: catalog?.color || config.fallbackColor,
             desc,
             kind: 'planet',
-            alt,
+            alt, az,
             phaseInfo,
         };
     } catch {
@@ -96,11 +95,11 @@ export function buildSolarSystemTarget(
     }
 }
 
-export function getSolarSystemPosition(name: string) {
-    const config = SOLAR_SYSTEM_EPHEMERIS[name];
-    if (!config) return null;
-    const time = Astronomy.MakeTime(new Date());
-    const vec = Astronomy.GeoVector(config.body, time, true);
-    const equ = Astronomy.EquatorFromVector(vec);
-    return { ra: equ.ra * 15, dec: equ.dec };
+// Equator ya entrega coordenadas de la fecha. Evitar aplicar otra precesión
+// al proyectarlas sobre el horizonte del observador.
+export function getSolarSystemPosition(name: string, time: Date, observer: { lat: number; lon: number }) {
+    if (!Object.hasOwn(SOLAR_SYSTEM_EPHEMERIS, name)) return null;
+    const obs = new Astronomy.Observer(observer.lat, observer.lon, 0);
+    const eq = Astronomy.Equator(SOLAR_SYSTEM_EPHEMERIS[name].body, time, obs, true, true);
+    return { ra: eq.ra * 15, dec: eq.dec };
 }

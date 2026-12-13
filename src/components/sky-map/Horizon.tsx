@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useRef, useMemo, useState } from 'react';
+import { useEffect, useRef, useMemo } from 'react';
 import * as THREE from 'three';
 import { Html } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { cn } from '@/lib/utils';
 import { useAppStore } from '@/stores/useAppStore';
-import { sunHorRef, terrainHorizonRef } from '@/lib/skyRefs';
+import { sunHorRef } from '@/lib/skyRefs';
+import { useTerrain } from '@/hooks/useTerrain';
 import type { HorizonBand, HorizonPoint } from '@/lib/astronomy/horizonProfile';
 
 const DEFAULT_FLAT_PROFILE: HorizonPoint[] = Array.from({ length: 72 }, (_, index) => ({
@@ -69,36 +70,8 @@ function TerrainBandMesh({ band, index, nightMode }: { band: HorizonBand; index:
 }
 
 function TerrainHorizon() {
-    const observer = useAppStore((state) => state.observer);
     const nightMode = useAppStore((state) => state.settings.nightMode);
-    const [profile, setProfile] = useState<HorizonPoint[]>([]);
-    const [bands, setBands] = useState<HorizonBand[]>([]);
-    const [loaded, setLoaded] = useState(false);
-
-    useEffect(() => {
-        const controller = new AbortController();
-        const timer = setTimeout(async () => {
-            try {
-                // GLO-90 no aporta precision util por debajo de ~90 m.
-                const query = new URLSearchParams({ lat: observer.lat.toFixed(3), lon: observer.lon.toFixed(3) });
-                const response = await fetch(`/api/horizon-profile?${query}`, { signal: controller.signal });
-                const payload = await response.json() as { profile?: HorizonPoint[]; bands?: HorizonBand[] };
-                if (!response.ok || !payload.profile) throw new Error('Relieve no disponible');
-                setProfile(payload.profile);
-                setBands(payload.bands ?? []);
-                terrainHorizonRef.current = payload.profile;
-                setLoaded(true);
-            } catch (error) {
-                if ((error as Error).name !== 'AbortError') {
-                    setProfile([]);
-                    setBands([]);
-                    terrainHorizonRef.current = [];
-                    setLoaded(false);
-                }
-            }
-        }, 700);
-        return () => { clearTimeout(timer); controller.abort(); };
-    }, [observer.lat, observer.lon]);
+    const { profile, bands, status } = useTerrain();
 
     const activeProfile = profile.length >= 3 ? profile : DEFAULT_FLAT_PROFILE;
     const fallbackGeometry = useMemo(() => terrainGeometry(activeProfile, 78.0), [activeProfile]);
@@ -122,10 +95,10 @@ function TerrainHorizon() {
                     </mesh>
                 )
             }
-            {loaded && (
-                <Html fullscreen zIndexRange={[6, 0]}>
+            {status === 'ready' && (
+                <Html fullscreen style={{ pointerEvents: 'none' }} zIndexRange={[6, 0]}>
                     <div className="pointer-events-none absolute left-3 top-9 rounded border border-white/10 bg-black/45 px-2 py-1 font-mono text-[10px] uppercase tracking-wider text-white/55 backdrop-blur-sm">
-                        Relieve real · Copernicus DEM 90 m
+                        Relieve estimado · Copernicus DEM 90 m
                     </div>
                 </Html>
             )}

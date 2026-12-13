@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Clock, X, Camera as CameraIcon } from 'lucide-react';
+import { SkyTrackHost } from '@/components/panels/SkyTrack';
 import SkyCanvas from '@/components/sky-map/SkyCanvas';
 import Header from '@/components/panels/Header';
 import SidePanel from '@/components/panels/SidePanel';
@@ -16,6 +17,7 @@ import MobileObjectSheet from '@/components/panels/MobileObjectSheet';
 import DesktopObjectPeek from '@/components/panels/DesktopObjectPeek';
 import Onboarding from '@/components/Onboarding';
 import { useAppStore } from '@/stores/useAppStore';
+import { useTerrainLoader } from '@/hooks/useTerrain';
 import { useGeolocation } from '@/hooks/useGeolocation';
 import BootScreen from '@/components/ui/BootScreen';
 import { cn } from '@/lib/utils';
@@ -127,6 +129,7 @@ export default function Home() {
   const isLive = useAppStore((state) => state.isLive);
   const nightMode = useAppStore((state) => state.settings.nightMode);
   const setDeviceQuality = useAppStore((state) => state.setDeviceQuality);
+  useTerrainLoader();
   const { requestLocation } = useGeolocation();
 
   useEffect(() => {
@@ -177,6 +180,7 @@ export default function Home() {
       <MobileToolbar />
       <MobileObjectSheet />
       <DesktopObjectPeek />
+      <SkyTrackHost />
 
       <AIAstronoma />
       <Onboarding />

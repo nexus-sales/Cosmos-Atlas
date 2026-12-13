@@ -1,7 +1,9 @@
 'use client';
 
+import { SkyTrackButton, goToSky, openTonightDome } from './SkyTrack';
+import { useTerrain } from '@/hooks/useTerrain';
 import { useMemo } from 'react';
-import { Clock3, Moon, Play, Telescope } from 'lucide-react';
+import { Clock3, Moon, Orbit, Play, Telescope } from 'lucide-react';
 import { useAppStore } from '@/stores/useAppStore';
 import { useCatalog } from '@/stores/useCatalogStore';
 import { buildNightPlan, type PlannedTarget } from '@/lib/astronomy/tonightPlanner';
@@ -13,16 +15,21 @@ function formatTime(date: Date | null) {
 }
 
 function VisibilityCurve({ target }: { target: PlannedTarget }) {
-    const points = target.curve.map((sample, index) => {
-        const x = (index / Math.max(1, target.curve.length - 1)) * 220;
-        const y = 48 - Math.max(0, Math.min(90, sample.altitude)) / 90 * 44;
-        return `${x.toFixed(1)},${y.toFixed(1)}`;
+    const points = (field: 'altitude' | 'terrain') => target.samples.map((sample, index) => {
+        const x = index * 220 / (target.samples.length - 1);
+        const y = 48 - Math.max(0, sample[field]) * 44 / 90;
+        return [x.toFixed(1), y.toFixed(1)].join(',');
     }).join(' ');
+    const start = target.samples[0].time.getTime();
+    const scale = 220 / (target.samples.at(-1)!.time.getTime() - start);
     return (
         <svg viewBox="0 0 220 52" className="h-12 w-full" role="img" aria-label={`Curva de altitud de ${target.name}`}>
             <rect x="0" y="0" width="220" height="52" rx="6" fill="rgba(255,255,255,.025)" />
             <line x1="0" y1="35.8" x2="220" y2="35.8" stroke="rgba(255,255,255,.12)" strokeDasharray="3 3" />
-            <polyline points={points} fill="none" stroke="#60a5fa" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+            {target.windowStart && <rect x={(target.windowStart.getTime() - start) * scale} y="0" height="52"
+                width={target.observableMinutes * 60_000 * scale} fill="#62e7ce" opacity=".14" />}
+            <polygon points={'0,48 ' + points('terrain') + ' 220,48'} fill="#f3bd76" fillOpacity=".22" stroke="#f3bd76" strokeWidth=".65" />
+            <polyline points={points('altitude')} fill="none" stroke="#60a5fa" strokeWidth="2" vectorEffect="non-scaling-stroke" />
         </svg>
     );
 }
@@ -39,9 +46,7 @@ export default function TonightPlanner() {
     const time = useAppStore((state) => state.timeMinute);
     const bortle = useAppStore((state) => state.settings.bortleScale);
     const favorites = useAppStore((state) => state.favorites);
-    const setTime = useAppStore((state) => state.setTime);
-    const setIsLive = useAppStore((state) => state.setIsLive);
-    const setTargetedObject = useAppStore((state) => state.setTargetedObject);
+    const { profile, status } = useTerrain();
     const stars = useCatalog((state) => state.stars);
     const dsos = useCatalog((state) => state.dsos);
 
@@ -61,30 +66,32 @@ export default function TonightPlanner() {
             map.set(id, object);
             return { id, name: object.name, ra: object.ra, dec: object.dec, mag: object.mag, kind: ('id' in object ? 'dso' : 'star') as 'dso' | 'star', type: 'type' in object ? object.type : undefined };
         });
-        return { plan: buildNightPlan(time, observer, bortle, inputs), objects: map };
-    }, [bortle, dsos, favorites, observer, stars, time]);
+        return { plan: buildNightPlan(time, observer, bortle, inputs, profile), objects: map };
+    }, [bortle, dsos, favorites, observer, stars, time, profile]);
 
     const recommended = plan.targets.filter((target) => target.observableMinutes > 0).slice(0, 6);
     const jumpTo = (target: PlannedTarget) => {
         const object = objects.get(target.id);
         if (!object) return;
-        setIsLive(false);
-        setTime(target.bestTime);
-        setTargetedObject(object);
+        goToSky(object, target.bestTime);
     };
 
     return (
         <div className="space-y-3">
+            <button type="button" aria-haspopup="dialog" className="flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-cyan-100 text-sm font-semibold text-slate-950 hover:bg-white" onClick={openTonightDome}>
+                <Orbit size={17}/> Explorar bóveda 3D
+            </button>
             <div className="rounded-xl border border-blue-400/15 bg-blue-500/[0.06] p-3">
                 <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-blue-300">Noche astronómica</span>
                     <span className="text-[11px] font-mono text-white/60">{formatTime(plan.astronomicalStart)}–{formatTime(plan.astronomicalEnd)}</span>
                 </div>
-                <p className="mt-1 text-[11px] leading-relaxed text-white/40">Ranking geométrico para la fecha, ubicación y Bortle actuales. Meteorología aún no incluida.</p>
+                <p className="mt-1 text-[11px] leading-relaxed text-white/40">Altura en azul y mejor franja en verde. Hora del dispositivo. Sin meteorología.</p>
+                <p className="mt-1 text-[11px] text-amber-100/85">{status === 'ready' ? 'Relieve estimado en ámbar' : status === 'loading' ? 'Calculando relieve… Horizonte plano provisional' : 'Relieve sin comprobar · Horizonte plano'}</p>
             </div>
 
             {recommended.length === 0 ? (
-                <div className="rounded-lg border border-white/10 p-4 text-center text-[11px] text-white/40">No hay objetivos del catálogo sobre 25° durante la oscuridad astronómica.</div>
+                <div className="rounded-lg border border-white/10 p-4 text-center text-[11px] text-white/40">Sin franja despejada desde 25° en noche astronómica para los objetivos evaluados.</div>
             ) : recommended.map((target) => (
                 <article key={target.id} className="rounded-xl border border-white/8 bg-white/[0.025] p-3">
                     <div className="flex items-start gap-2">
@@ -111,6 +118,7 @@ export default function TonightPlanner() {
                     <button onClick={() => jumpTo(target)} className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg border border-blue-400/20 bg-blue-500/10 py-2 text-[11px] font-bold uppercase tracking-wider text-blue-300 hover:bg-blue-500/20">
                         <Play className="h-3 w-3" /> Ver a la mejor hora
                     </button>
+                    <SkyTrackButton object={objects.get(target.id)} />
                 </article>
             ))}
         </div>
