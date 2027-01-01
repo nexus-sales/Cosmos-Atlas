@@ -139,9 +139,16 @@ export default function BootScreen() {
                     <div className="relative mx-auto flex min-h-full w-full max-w-5xl flex-col justify-center gap-10 px-6 py-12 md:flex-row md:items-center md:gap-16">
                         <div className="flex-1">
                             <p className={cn(
-                                'inline-flex rounded-full border px-3 py-1 text-xs font-semibold tracking-wide',
-                                nightMode ? 'border-red-500/30 text-red-200/80' : 'border-cyan-300/30 text-cyan-100/85',
+                                'inline-flex items-center gap-2 rounded-full border py-1 pl-1.5 pr-3.5 text-xs font-semibold tracking-wide',
+                                nightMode ? 'border-red-500/30 bg-red-950/30 text-red-200/85' : 'border-cyan-300/25 bg-slate-950/55 text-cyan-100/90',
                             )}>
+                                <img
+                                    src="/logo.png"
+                                    alt=""
+                                    width={22}
+                                    height={22}
+                                    className="h-[22px] w-[22px] rounded-md shadow-[0_0_10px_rgba(251,191,36,0.28)]"
+                                />
                                 Cosmos Atlas
                             </p>
                             <h1 className={cn(
