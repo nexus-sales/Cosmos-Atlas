@@ -19,6 +19,7 @@ import Onboarding from '@/components/Onboarding';
 import { useAppStore } from '@/stores/useAppStore';
 import { useTerrainLoader } from '@/hooks/useTerrain';
 import { useGeolocation } from '@/hooks/useGeolocation';
+import { captureSkyCanvasRef } from '@/lib/skyRefs';
 import BootScreen from '@/components/ui/BootScreen';
 import { cn } from '@/lib/utils';
 
@@ -39,22 +40,29 @@ function detectQualityTier(): 'high' | 'medium' | 'low' {
  */
 function MobileToolbar() {
   const [open, setOpen] = useState(false);
+  const [captureError, setCaptureError] = useState<string | null>(null);
   const sidebarOpen = useAppStore((state) => state.sidebarOpen);
   const selectedObject = useAppStore((state) => state.selectedObject);
 
   if (sidebarOpen || selectedObject) return null;
 
   const takeSnapshot = () => {
-    const canvas = document.querySelector('canvas');
-    if (!canvas) return;
-    const url = canvas.toDataURL('image/png');
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `cosmos-${Date.now()}.png`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setOpen(false);
+    setCaptureError(null);
+    try {
+      const url = captureSkyCanvasRef.current?.() ?? document.querySelector('canvas')?.toDataURL('image/png') ?? '';
+      if (!url || !url.startsWith('data:image/png;base64,') || url.length <= 64) {
+        throw new Error('empty');
+      }
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `cosmos-${Date.now()}.png`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setOpen(false);
+    } catch {
+      setCaptureError('No se pudo capturar la imagen del cielo.');
+    }
   };
 
   return (
@@ -108,14 +116,17 @@ function MobileToolbar() {
             </div>
 
             {/* Snapshot */}
-            <div className="px-4 pb-5">
+            <div className="px-4 pb-5 space-y-2">
+              {captureError && (
+                <p role="alert" className="text-[11px] text-red-300 px-1">{captureError}</p>
+              )}
               <button
                 type="button"
                 onClick={takeSnapshot}
-                className="flex items-center gap-2.5 w-full px-4 py-3 rounded-xl border border-white/10 bg-white/5 text-white/60 text-[11px] font-bold tracking-[0.15em] uppercase hover:bg-white/10 transition-colors active:scale-[0.98]"
+                className="flex items-center gap-2.5 w-full px-4 py-3 rounded-xl border border-white/10 bg-white/5 text-white/70 text-[11px] font-bold tracking-[0.15em] uppercase hover:bg-white/10 transition-colors active:scale-[0.98]"
               >
                 <CameraIcon className="w-4 h-4" />
-                Capturar Polaroid
+                Descargar Polaroid (PNG)
               </button>
             </div>
           </motion.div>

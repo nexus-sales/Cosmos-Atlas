@@ -7,20 +7,17 @@
  *   - Boulet, "Methods of Orbit Determination"
  */
 
+import * as Astronomy from 'astronomy-engine';
+
 const K = 0.01720209895; // Gaussian gravitational constant (AU, days, solar masses)
 const DEG = Math.PI / 180;
+const J2000_OBLIQUITY = 23.4392911 * DEG;
 
-// ── Earth's approximate heliocentric ecliptic position ───────────────────────
-function earthEcliptic(jd: number): [number, number, number] {
-    const T = (jd - 2451545.0) / 36525;
-    // Sun's mean longitude and anomaly (VSOP87-lite)
-    const L0 = (100.46457 + 36000.769826 * T) * DEG;
-    const M = (357.52911 + 35999.05029 * T) * DEG;
-    const lam = L0 + (1.914602 - 0.004817 * T) * Math.sin(M) * DEG
-                   + 0.019993 * Math.sin(2 * M) * DEG;
-    // Earth is at opposite direction from Sun, same ecliptic plane (Z≈0)
-    // Earth's ecliptic coords (heliocentric), distance ≈ 1 AU
-    return [Math.cos(lam + Math.PI), Math.sin(lam + Math.PI), 0];
+// ── Earth's heliocentric equatorial J2000 position (AU) ──────────────────────
+function earthHelioEquatorialJ2000(jd: number): [number, number, number] {
+    const date = new Date((jd - 2440587.5) * 86_400_000);
+    const v = Astronomy.HelioVector(Astronomy.Body.Earth, date);
+    return [v.x, v.y, v.z];
 }
 
 // ── Solve Kepler's equation ───────────────────────────────────────────────────
@@ -113,23 +110,22 @@ export function cometRaDec(el: OrbitalElements, jd: number): { ra: number; dec: 
     const Yh = Py * x0 + Qy * y0;
     const Zh = Pz * x0 + Qz * y0;
 
-    // Earth's heliocentric ecliptic position (AU)
-    const [Xe, Ye, Ze] = earthEcliptic(jd);
+    // Convert heliocentric ecliptic (J2000) → heliocentric equatorial (J2000)
+    const Xheq = Xh;
+    const Yheq = Yh * Math.cos(J2000_OBLIQUITY) - Zh * Math.sin(J2000_OBLIQUITY);
+    const Zheq = Yh * Math.sin(J2000_OBLIQUITY) + Zh * Math.cos(J2000_OBLIQUITY);
 
-    // Geocentric ecliptic position
-    const Xg = Xh - Xe;
-    const Yg = Yh - Ye;
-    const Zg = Zh - Ze;
-    const dist = Math.sqrt(Xg * Xg + Yg * Yg + Zg * Zg);
+    // Earth's heliocentric equatorial J2000 position (AU, VSOP87 via astronomy-engine)
+    const [Xe, Ye, Ze] = earthHelioEquatorialJ2000(jd);
 
-    // Convert ecliptic → equatorial (J2000 obliquity)
-    const eps = 23.4393 * DEG;
-    const Xeq = Xg;
-    const Yeq = Yg * Math.cos(eps) - Zg * Math.sin(eps);
-    const Zeq = Yg * Math.sin(eps) + Zg * Math.cos(eps);
+    // Geocentric equatorial J2000 position
+    const Xeq = Xheq - Xe;
+    const Yeq = Yheq - Ye;
+    const Zeq = Zheq - Ze;
+    const dist = Math.sqrt(Xeq * Xeq + Yeq * Yeq + Zeq * Zeq);
 
     const ra = ((Math.atan2(Yeq, Xeq) * 180 / Math.PI) + 360) % 360;
-    const dec = Math.asin(Zeq / dist) * 180 / Math.PI;
+    const dec = Math.asin(Math.max(-1, Math.min(1, Zeq / dist))) * 180 / Math.PI;
 
     return { ra, dec, dist, r };
 }

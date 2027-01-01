@@ -17,6 +17,8 @@ export function proxy(request: NextRequest) {
     frame-ancestors 'none';
     connect-src 'self' https://*.supabase.co https://celestrak.org https://cdsweb.u-strasbg.fr https://aladin.cds.unistra.fr https://alasky.cds.unistra.fr https://alaskybis.cds.unistra.fr https://irsa.ipac.caltech.edu wss://*.supabase.co;
     worker-src 'self' blob:;
+    report-uri /api/csp-report;
+    report-to csp-endpoint;
     upgrade-insecure-requests;
   `.replace(/\s{2,}/g, ' ').trim();
 
@@ -46,6 +48,7 @@ export function proxy(request: NextRequest) {
   
   if (isProduction) {
     response.headers.set('Content-Security-Policy', cspHeader);
+    response.headers.set('Reporting-Endpoints', 'csp-endpoint="/api/csp-report"');
   }
   response.headers.set('X-Content-Type-Options', 'nosniff');
   response.headers.set('X-Frame-Options', 'DENY');

@@ -4,23 +4,34 @@ import { useState } from 'react';
 import { Camera, Download, X } from 'lucide-react';
 import { useAppStore } from '@/stores/useAppStore';
 import { getLST } from '@/lib/astronomy/time';
+import { captureSkyCanvasRef } from '@/lib/skyRefs';
 import { motion, AnimatePresence } from 'framer-motion';
 
 export default function SnapshotButton() {
     const [snapshot, setSnapshot] = useState<string | null>(null);
+    const [captureError, setCaptureError] = useState<string | null>(null);
     const targetedObject = useAppStore(s => s.targetedObject);
     const time = useAppStore(s => s.time);
     const observer = useAppStore(s => s.observer);
     const bortleScale = useAppStore(s => s.settings.bortleScale);
 
     const takeSnapshot = () => {
-        const canvas = document.querySelector('canvas');
-        if (canvas) {
-            // Se asume que el canvas preserva su buffer o se captura justo después del render (R3F por defecto lo limpia,
-            // pero si disparamos toDataURL aquí a menudo funciona si no hay interacción pesada. 
-            // Para asegurar, se puede añadir gl={{ preserveDrawingBuffer: true }} en SkyCanvas)
-            const dataUrl = canvas.toDataURL('image/png');
+        setCaptureError(null);
+        const captured = captureSkyCanvasRef.current?.() ?? null;
+        if (captured) {
+            setSnapshot(captured);
+            return;
+        }
+        try {
+            const canvas = document.querySelector('canvas');
+            const dataUrl = canvas?.toDataURL('image/png') ?? '';
+            if (!dataUrl || !dataUrl.startsWith('data:image/png;base64,') || dataUrl.length <= 64) {
+                throw new Error('empty');
+            }
             setSnapshot(dataUrl);
+        } catch {
+            setCaptureError('No se pudo capturar la imagen del cielo. Inténtalo de nuevo.');
+            window.setTimeout(() => setCaptureError(null), 4000);
         }
     };
 
@@ -41,14 +52,21 @@ export default function SnapshotButton() {
     return (
         <>
             {/* Botón Flotante */}
-            <div className="absolute top-6 right-6 z-30 pointer-events-auto">
+            <div className="absolute top-6 right-6 z-30 pointer-events-auto flex flex-col items-end gap-2">
                 <button
+                    type="button"
                     onClick={takeSnapshot}
-                    className="flex items-center justify-center w-11 h-11 bg-white/[0.04] backdrop-blur-md border border-white/10 rounded-full text-white/50 hover:text-white hover:bg-white/10 hover:border-white/30 transition-all shadow-lg"
+                    className="flex items-center justify-center w-11 h-11 bg-white/[0.04] backdrop-blur-md border border-white/10 rounded-full text-white/60 hover:text-white hover:bg-white/10 hover:border-white/30 transition-all shadow-lg"
                     title="Tomar Polaroid Estelar"
+                    aria-label="Tomar Polaroid Estelar"
                 >
                     <Camera className="w-5 h-5" />
                 </button>
+                {captureError && (
+                    <div role="alert" className="max-w-xs rounded-lg border border-red-400/35 bg-black/90 px-3 py-2 text-[11px] text-red-200 shadow-lg">
+                        {captureError}
+                    </div>
+                )}
             </div>
 
             {/* Modal de Polaroid */}
@@ -67,15 +85,17 @@ export default function SnapshotButton() {
                             className="bg-[#f0f0f0] p-4 pb-12 rounded shadow-[0_20px_50px_rgba(0,0,0,0.5)] max-w-lg w-full relative"
                         >
                             <button 
+                                type="button"
                                 onClick={() => setSnapshot(null)}
-                                className="absolute -top-4 -right-4 w-10 h-10 bg-black/50 hover:bg-red-500 rounded-full text-white flex items-center justify-center transition-colors shadow-lg"
+                                aria-label="Cerrar vista previa Polaroid"
+                                className="absolute -top-4 -right-4 w-11 h-11 bg-black/75 hover:bg-red-600 rounded-full text-white flex items-center justify-center transition-colors shadow-lg"
                             >
                                 <X className="w-5 h-5" />
                             </button>
 
                             <div className="aspect-[4/3] bg-black overflow-hidden shadow-inner border border-black/10">
                                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                                <img src={snapshot} alt="Astro Polaroid" className="w-full h-full object-cover" />
+                                <img src={snapshot} alt="Vista previa de captura del cielo" className="w-full h-full object-cover" />
                             </div>
 
                             <div className="mt-6 flex flex-col font-mono text-black/80 px-2">
@@ -92,11 +112,12 @@ export default function SnapshotButton() {
                                 </div>
                                 
                                 <button 
+                                    type="button"
                                     onClick={handleDownload}
                                     className="mt-6 flex items-center justify-center gap-2 w-full py-3 bg-black text-white font-bold tracking-widest uppercase rounded hover:bg-blue-600 transition-colors"
                                 >
                                     <Download className="w-4 h-4" />
-                                    Guardar en Diario
+                                    Descargar Polaroid (PNG)
                                 </button>
                             </div>
                         </motion.div>

@@ -115,11 +115,32 @@ function getTwilightEvents(date: Date, observer: Observer): CelestialEvent[] {
     return events;
 }
 
+function safeSearchRiseSet(body: Astronomy.Body, obs: Astronomy.Observer, direction: 1 | -1, date: Date, limitDays: number) {
+    try {
+        return Astronomy.SearchRiseSet(body, obs, direction, date, limitDays);
+    } catch {
+        return null;
+    }
+}
+
+function safeSearchHourAngle(body: Astronomy.Body, obs: Astronomy.Observer, hourAngle: number, date: Date, direction: 1 | -1) {
+    try {
+        return Astronomy.SearchHourAngle(body, obs, hourAngle, date, direction);
+    } catch {
+        return null;
+    }
+}
+
+function azimuthToCardinal(az: number): string {
+    const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
+    return dirs[Math.round(((az % 360) + 360) % 360 / 45) % 8];
+}
+
 function getSolarEvents(date: Date, observer: Observer): CelestialEvent[] {
     const events: CelestialEvent[] = [];
     const obs = new Astronomy.Observer(observer.lat, observer.lon, 0);
 
-    const sunrise = Astronomy.SearchRiseSet(Astronomy.Body.Sun, obs, 0, date, 1);
+    const sunrise = safeSearchRiseSet(Astronomy.Body.Sun, obs, 1, date, 1);
     if (sunrise) {
         events.push({
             id: 'sunrise', type: 'rise', object: 'Sol',
@@ -131,7 +152,7 @@ function getSolarEvents(date: Date, observer: Observer): CelestialEvent[] {
         });
     }
 
-    const transit = Astronomy.SearchHourAngle(Astronomy.Body.Sun, obs, 0, date, 1);
+    const transit = safeSearchHourAngle(Astronomy.Body.Sun, obs, 0, date, 1);
     if (transit) {
         events.push({
             id: 'sun-transit', type: 'transit', object: 'Sol',
@@ -143,7 +164,7 @@ function getSolarEvents(date: Date, observer: Observer): CelestialEvent[] {
         });
     }
 
-    const sunset = Astronomy.SearchRiseSet(Astronomy.Body.Sun, obs, 0, date, -1);
+    const sunset = safeSearchRiseSet(Astronomy.Body.Sun, obs, -1, date, 1);
     if (sunset) {
         events.push({
             id: 'sunset', type: 'set', object: 'Sol',
@@ -161,7 +182,7 @@ function getLunarEvents(date: Date, observer: Observer): CelestialEvent[] {
     const events: CelestialEvent[] = [];
     const obs = new Astronomy.Observer(observer.lat, observer.lon, 0);
 
-    const moonrise = Astronomy.SearchRiseSet(Astronomy.Body.Moon, obs, 0, date, 1);
+    const moonrise = safeSearchRiseSet(Astronomy.Body.Moon, obs, 1, date, 1);
     if (moonrise) {
         events.push({
             id: 'moonrise', type: 'rise', object: 'Luna',
@@ -171,7 +192,7 @@ function getLunarEvents(date: Date, observer: Observer): CelestialEvent[] {
         });
     }
 
-    const moonTransit = Astronomy.SearchHourAngle(Astronomy.Body.Moon, obs, 0, date, 1);
+    const moonTransit = safeSearchHourAngle(Astronomy.Body.Moon, obs, 0, date, 1);
     if (moonTransit) {
         events.push({
             id: 'moon-transit', type: 'transit', object: 'Luna',
@@ -183,7 +204,7 @@ function getLunarEvents(date: Date, observer: Observer): CelestialEvent[] {
         });
     }
 
-    const moonset = Astronomy.SearchRiseSet(Astronomy.Body.Moon, obs, 0, date, -1);
+    const moonset = safeSearchRiseSet(Astronomy.Body.Moon, obs, -1, date, 1);
     if (moonset) {
         events.push({
             id: 'moonset', type: 'set', object: 'Luna',
@@ -216,10 +237,10 @@ function getPlanetaryEvents(date: Date, observer: Observer): CelestialEvent[] {
     ];
 
     planets.forEach(({ body, name, icon }) => {
-        const rise = Astronomy.SearchRiseSet(body, obs, 0, date, 1);
+        const rise = safeSearchRiseSet(body, obs, 1, date, 1);
         if (rise) {
             const riseAz = calculateAzimuth(body, rise.date, observer);
-            const cardinalDir = riseAz < 90 ? 'NE' : riseAz < 180 ? 'SE' : riseAz < 270 ? 'SO' : 'NO';
+            const cardinalDir = azimuthToCardinal(riseAz);
             events.push({
                 id: `${name.toLowerCase()}-rise`, type: 'rise', object: name,
                 time: rise.date,
@@ -228,7 +249,7 @@ function getPlanetaryEvents(date: Date, observer: Observer): CelestialEvent[] {
             });
         }
 
-        const transit = Astronomy.SearchHourAngle(body, obs, 0, date, 1);
+        const transit = safeSearchHourAngle(body, obs, 0, date, 1);
         if (transit) {
             const alt = calculateAltitude(body, transit.time.date, observer);
             events.push({
@@ -239,7 +260,7 @@ function getPlanetaryEvents(date: Date, observer: Observer): CelestialEvent[] {
             });
         }
 
-        const set = Astronomy.SearchRiseSet(body, obs, 0, date, -1);
+        const set = safeSearchRiseSet(body, obs, -1, date, 1);
         if (set) {
             const setAz = calculateAzimuth(body, set.date, observer);
             events.push({

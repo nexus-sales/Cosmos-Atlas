@@ -41,7 +41,7 @@ import { deviceOrientationRef } from '@/hooks/useDeviceOrientation';
 import ISSPassPredictor from '@/components/sky-map/ISSPassPredictor';
 import { cn } from '@/lib/utils';
 import { Crosshair, Minus, Plus, RotateCcw } from 'lucide-react';
-import { cameraHeadingRef, cameraRef, moonHorRef, sunHorRef } from '@/lib/skyRefs';
+import { cameraHeadingRef, cameraRef, captureSkyCanvasRef, moonHorRef, sunHorRef } from '@/lib/skyRefs';
 import { ocularExposureTarget } from '@/lib/astronomy/skyBrightness';
 import { computeMagneticDeclination } from '@/lib/astronomy/magneticDeclination';
 import { calibrateArToTarget } from '@/lib/astronomy/arCalibration';
@@ -446,6 +446,27 @@ function OcularAdaptation() {
 
 
 
+function CanvasCaptureBridge() {
+    const { gl, scene, camera } = useThree();
+    useEffect(() => {
+        captureSkyCanvasRef.current = () => {
+            try {
+                gl.render(scene, camera);
+                const dataUrl = gl.domElement.toDataURL('image/png');
+                return dataUrl && dataUrl.startsWith('data:image/png;base64,') && dataUrl.length > 64
+                    ? dataUrl
+                    : null;
+            } catch {
+                return null;
+            }
+        };
+        return () => {
+            captureSkyCanvasRef.current = null;
+        };
+    }, [gl, scene, camera]);
+    return null;
+}
+
 export default function SkyCanvas() {
     const preview = useTrackPreview();
     const selectedObject = useAppStore((state) => state.selectedObject);
@@ -659,6 +680,7 @@ export default function SkyCanvas() {
                     {/* FOVOverlay maneja su propio Html wrapper internamente */}
                     <FOVOverlay />
                     <CameraSync />
+                    <CanvasCaptureBridge />
                     <SceneReady />
                 </Suspense>
             </Canvas>

@@ -20,8 +20,9 @@ async function fetchElevations(points: Array<{ lat: number; lon: number }>) {
         if (offset > 0) await new Promise((resolve) => setTimeout(resolve, 1_100));
         const chunk = points.slice(offset, offset + 100);
         const query = new URLSearchParams({
-            latitude: chunk.map((point) => point.lat.toFixed(5)).join(','),
-            longitude: chunk.map((point) => point.lon.toFixed(5)).join(','),
+            // Precisión de 3 decimales (~110 m), acorde a la malla GLO-90 (~90 m) y minimización de ubicación.
+            latitude: chunk.map((point) => point.lat.toFixed(3)).join(','),
+            longitude: chunk.map((point) => point.lon.toFixed(3)).join(','),
         });
         let response = await fetch(`${OPEN_METEO_ELEVATION}?${query}`, { signal: AbortSignal.timeout(12_000) });
         if (response.status === 429) {
@@ -48,7 +49,9 @@ export async function GET(request: NextRequest) {
         return NextResponse.json({ error: 'Coordenadas WGS84 no válidas.' }, { status: 400 });
     }
 
-    const key = `${lat.toFixed(3)}:${lon.toFixed(3)}`;
+    const roundedLat = Math.round(lat * 1000) / 1000;
+    const roundedLon = Math.round(lon * 1000) / 1000;
+    const key = `${roundedLat.toFixed(3)}:${roundedLon.toFixed(3)}`;
     const cached = cache.get(key);
     if (cached && cached.expires > Date.now()) {
         return NextResponse.json({
@@ -67,8 +70,8 @@ export async function GET(request: NextRequest) {
 
     const sampleMeta = AZIMUTHS.flatMap((azimuth) => DISTANCES_KM.map((distanceKm) => ({ azimuth, distanceKm })));
     const coordinates = [
-        { lat, lon },
-        ...sampleMeta.map(({ azimuth, distanceKm }) => destinationPoint(lat, lon, azimuth, distanceKm)),
+        { lat: roundedLat, lon: roundedLon },
+        ...sampleMeta.map(({ azimuth, distanceKm }) => destinationPoint(roundedLat, roundedLon, azimuth, distanceKm)),
     ];
 
     try {

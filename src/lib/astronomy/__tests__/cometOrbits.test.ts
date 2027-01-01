@@ -110,4 +110,25 @@ describe('cometRaDec', () => {
         expect(r1.dec).toBe(r2.dec);
         expect(r1.dist).toBe(r2.dist);
     });
+
+    it('C/2023 A3 (Tsuchinshan-ATLAS) at perigee 2024-10-12T15:15Z matches external Δ ≈ 0.4724 AU', () => {
+        // Fuente externa: TheSkyLive / JPL (registrada en auditorias/contable.md, 2027-01-01):
+        // Δ = 0.4724 AU el 2024-10-12T15:15:00Z (antes de corregir C1 daba 1.5468 AU y Δang = 159.79°).
+        const c2023a3: OrbitalElements = {
+            e: 1.000095,
+            q: 0.39143,
+            i: 139.112,
+            om: 21.559,
+            w: 308.492,
+            tp: 2460581.24,
+        };
+        const jd = toJD(new Date('2024-10-12T15:15:00.000Z'));
+        const { dist, ra, dec } = cometRaDec(c2023a3, jd);
+        expect(dist).toBeCloseTo(0.4724, 2);
+        expect(Math.abs(dist - 0.4724)).toBeLessThan(0.01);
+        expect(ra).toBeGreaterThan(200);
+        expect(ra).toBeLessThan(225);
+        expect(dec).toBeGreaterThan(-10);
+        expect(dec).toBeLessThan(10);
+    });
 });

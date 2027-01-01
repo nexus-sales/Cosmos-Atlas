@@ -14,6 +14,7 @@ import UpcomingConjunctions from '@/components/panels/UpcomingConjunctions';
 import ObservationJournal from '@/components/panels/ObservationJournal';
 import { getSkyCulture, SKY_CULTURES, type SkyCultureId } from '@/data/skyCultures';
 import TonightPlanner from '@/components/panels/TonightPlanner';
+import { useTerrain } from '@/hooks/useTerrain';
 
 type TabType = 'challenge' | 'info' | 'guide';
 
@@ -26,6 +27,48 @@ function useIsMobile() {
         },
         () => window.matchMedia('(max-width: 767px)').matches,
         () => false
+    );
+}
+
+function useOnlineStatus() {
+    return useSyncExternalStore(
+        (onStoreChange) => {
+            window.addEventListener('online', onStoreChange);
+            window.addEventListener('offline', onStoreChange);
+            return () => {
+                window.removeEventListener('online', onStoreChange);
+                window.removeEventListener('offline', onStoreChange);
+            };
+        },
+        () => navigator.onLine,
+        () => true
+    );
+}
+
+function ConnectionStatusBadge() {
+    const isOnline = useOnlineStatus();
+    const terrain = useTerrain();
+
+    if (!isOnline) {
+        return (
+            <span className="flex items-center gap-1.5 text-amber-300" role="status" aria-live="polite">
+                <span className="w-2 h-2 bg-amber-400 rounded-full" aria-hidden="true" /> SIN RED
+            </span>
+        );
+    }
+
+    if (terrain.status === 'unavailable') {
+        return (
+            <span className="flex items-center gap-1.5 text-amber-300" role="status" aria-live="polite" title="Algún proveedor externo no respondió">
+                <span className="w-2 h-2 bg-amber-400 rounded-full" aria-hidden="true" /> DEGRADADO
+            </span>
+        );
+    }
+
+    return (
+        <span className="flex items-center gap-1.5 text-emerald-400" role="status" aria-live="polite">
+            <span className="w-2 h-2 bg-emerald-400 rounded-full motion-reduce:animate-none animate-pulse" aria-hidden="true" /> EN LÍNEA
+        </span>
     );
 }
 
@@ -349,10 +392,8 @@ function PanelContent({
             {/* Footer */}
             <div className="mt-auto border-t border-white/10 p-4 shrink-0 bg-black/40">
                 <div className="flex items-center justify-between text-[11px] font-bold tracking-[0.2em] uppercase">
-                    <span className="text-white/20">SISTEMA ATLAS</span>
-                    <span className="flex items-center gap-1.5 text-emerald-500">
-                        <div className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse" /> ONLINE
-                    </span>
+                    <span className="text-white/50">SISTEMA ATLAS</span>
+                    <ConnectionStatusBadge />
                 </div>
             </div>
         </>
@@ -550,7 +591,7 @@ function PrivacyControls() {
     };
     return (
         <div className="space-y-3 text-[11px] leading-relaxed text-white/45">
-            <p>El diario, los ajustes y el historial se guardan solo en este navegador. La ubicación aproximada se usa para calcular el cielo y el relieve; las consultas de nombres, catálogos y terreno pasan por el servidor hacia sus proveedores.</p>
+            <p>El diario, los ajustes y el historial se guardan solo en este navegador. Para calcular el relieve local se envían coordenadas redondeadas a 3 decimales (~110 m) a Open-Meteo; las consultas de nombres y catálogos pasan por el servidor hacia sus proveedores.</p>
             <p>Solo se envía una pregunta a OpenAI cuando utilizas expresamente el Astrónomo IA. No se envía el diario.</p>
             <button onClick={clearLocalData} className="w-full rounded-lg border border-red-400/25 bg-red-500/10 px-3 py-2 font-bold uppercase tracking-wider text-red-300 hover:bg-red-500/20">
                 Borrar mis datos locales
@@ -560,28 +601,23 @@ function PrivacyControls() {
 }
 
 function AccordionSection({ title, icon, isOpen, onToggle, children }: { title: string; icon: React.ReactNode; isOpen: boolean; onToggle: () => void; children: React.ReactNode }) {
-    const [hasOpened, setHasOpened] = useState(() => isOpen);
-
     return (
         <div className="flex flex-col">
             <button
-                onClick={() => {
-                    if (!isOpen) setHasOpened(true);
-                    onToggle();
-                }}
-                className={cn("flex items-center justify-between w-full p-4 text-left transition-colors outline-none cursor-pointer", isOpen ? "bg-white/[0.03]" : "hover:bg-white/[0.02]")}
+                type="button"
+                aria-expanded={isOpen}
+                onClick={onToggle}
+                className={cn("flex items-center justify-between w-full p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset cursor-pointer", isOpen ? "bg-white/[0.03]" : "hover:bg-white/[0.02]")}
             >
                 <div className="flex items-center gap-3">
-                    <span className={cn("transition-colors", isOpen ? "text-blue-400" : "text-white/30")}>{icon}</span>
-                    <span className={cn("text-[11px] font-bold tracking-widest uppercase transition-colors", isOpen ? "text-white" : "text-white/40")}>{title}</span>
+                    <span className={cn("transition-colors", isOpen ? "text-blue-400" : "text-white/50")}>{icon}</span>
+                    <span className={cn("text-[11px] font-bold tracking-widest uppercase transition-colors", isOpen ? "text-white" : "text-white/60")}>{title}</span>
                 </div>
-                <ChevronDown className={cn("w-4 h-4 text-white/20 transition-transform duration-300", isOpen ? "rotate-180 text-blue-400/50" : "")} />
+                <ChevronDown className={cn("w-4 h-4 text-white/50 transition-transform duration-300", isOpen ? "rotate-180 text-blue-300" : "")} />
             </button>
-            <div
-                className={cn("overflow-hidden transition-all duration-200", isOpen ? "max-h-[1200px] opacity-100" : "max-h-0 opacity-0")}
-            >
-                {hasOpened && <div className="px-5 pb-5 pt-1">{children}</div>}
-            </div>
+            {isOpen && (
+                <div className="px-5 pb-5 pt-1">{children}</div>
+            )}
         </div>
     );
 }

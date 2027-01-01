@@ -15,3 +15,6 @@ export const moonHorRef = { alt: -90, az: 0, illuminatedFraction: 0 };
 
 // Perfil DEM compartido por la máscara visual y el culling de objetos.
 export const terrainHorizonRef: { current: HorizonPoint[] } = { current: [] };
+
+// Captura síncrona del frame WebGL (sin requerir preserveDrawingBuffer permanente).
+export const captureSkyCanvasRef: { current: (() => string | null) | null } = { current: null };

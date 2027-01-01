@@ -45,7 +45,9 @@ type AstronomerContext = z.infer<typeof astronomerContextSchema>;
 // --- Constants & Config ------------------------------------------------------
 
 const MAX_REQUEST_BYTES = 12_000;
-const FALLBACK_MODELS = ['gpt-6-luna', 'gpt-4.1-mini'];
+const DEFAULT_MODEL = 'gpt-6-luna';
+const FALLBACK_MODELS = [DEFAULT_MODEL];
+const DEPRECATED_MODEL_PATTERN = /^gpt-4\.1-mini(-|$)/i;
 const JSON_HEADERS = { 'Cache-Control': 'no-store' };
 
 const DETAIL_FIELD_ALLOWLIST = new Set([
@@ -169,6 +171,7 @@ async function createOpenAIResponse({
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
     body: JSON.stringify({
       model,
+      store: false,
       max_output_tokens: 450,
       ...(model.startsWith('gpt-6') ? { reasoning: { effort: 'none' } } : {}),
       instructions: `Eres el Asistente de IA de Cosmos Atlas. Respondes solo con los datos astronómicos y cálculos incluidos en el contexto de esta petición.
@@ -181,7 +184,8 @@ async function createOpenAIResponse({
       2. No inventes datos si no están en el contexto; si no sabes algo, admítelo con elegancia astronómica.
       3. Si el objeto no es visible (altura negativa), menciona que está bajo el horizonte.
       4. Fomenta el uso de las herramientas del atlas (zoom, capas, modo telescopio).
-      5. Mantén un tono de "Cyber-Observatorio" futurista.`,
+      5. Mantén un tono de "Cyber-Observatorio" futurista.
+      6. Si se menciona observar el Sol, advierte explícitamente de no mirarlo nunca sin filtro solar certificado (ni a simple vista ni con prismáticos o telescopio).`,
       input: [{ role: 'user', content: [{ type: 'input_text', text: `Pregunta: ${question}\nContexto: ${JSON.stringify(supabaseDetails ? { ...context, ...supabaseDetails } : context)}` }] }],
     }),
   });
@@ -210,7 +214,16 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'request too large' }, { status: 413, headers: JSON_HEADERS });
     }
 
-    const rawBody = JSON.parse(bodyText);
+    if (!bodyText.trim()) {
+      return NextResponse.json({ error: 'invalid json' }, { status: 400, headers: JSON_HEADERS });
+    }
+
+    let rawBody: unknown;
+    try {
+      rawBody = JSON.parse(bodyText);
+    } catch {
+      return NextResponse.json({ error: 'invalid json' }, { status: 400, headers: JSON_HEADERS });
+    }
     const body = astronomerRequestSchema.safeParse(rawBody);
 
     if (!body.success) {
@@ -227,7 +240,13 @@ export async function POST(req: Request) {
       return NextResponse.json({ answer: localAstronomerAnswer(question, enrichedContext), source: 'local' }, { headers: JSON_HEADERS });
     }
 
-    const configuredModel = process.env.OPENAI_MODEL || 'gpt-6-luna';
+    const rawConfiguredModel = (process.env.OPENAI_MODEL || DEFAULT_MODEL).trim();
+    const configuredModel = DEPRECATED_MODEL_PATTERN.test(rawConfiguredModel)
+      ? (() => {
+          console.warn('[astronomer] OPENAI_MODEL apunta a un modelo retirado; usando modelo vigente por defecto.');
+          return DEFAULT_MODEL;
+        })()
+      : rawConfiguredModel || DEFAULT_MODEL;
     const models = [configuredModel, ...FALLBACK_MODELS].filter((m, i, a) => m && a.indexOf(m) === i);
     for (const model of models) {
       try {
