@@ -200,18 +200,12 @@ export const COMETS: Comet[] = [
 export function getCometPosition(comet: Comet, date: Date): { ra: number; dec: number; distance: number; heliocentricDist: number } {
     const jd = toJD(date);
 
-    if (comet.elements) {
-        const { ra, dec, dist, r } = cometRaDec(comet.elements, jd);
-        return { ra, dec, distance: dist, heliocentricDist: r };
+    if (!comet.elements) {
+        throw new Error(`El cometa ${comet.id} no tiene elementos orbitales definidos.`);
     }
 
-    // Fallback approximation (no orbital elements available)
-    const T = (jd - 2451545.0) / 36525;
-    const phase = (T % comet.period) / comet.period * Math.PI * 2;
-    const ra = (phase * 180 / Math.PI + comet.inclination) % 360;
-    const dec = Math.sin(phase) * comet.inclination * 0.3;
-    const distance = comet.perihelion + (comet.aphelion - comet.perihelion) * (1 + Math.sin(phase)) / 2;
-    return { ra, dec, distance, heliocentricDist: distance };
+    const { ra, dec, dist, r } = cometRaDec(comet.elements, jd);
+    return { ra, dec, distance: dist, heliocentricDist: r };
 }
 
 /**

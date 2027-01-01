@@ -1,10 +1,13 @@
 import fs from 'node:fs';
 import crypto from 'node:crypto';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 
-// Input is the semicolon-separated OpenNGC database_files/NGC.csv.
-const input = process.argv[2] ?? 'scripts/data/OpenNGC.csv.gz';
-if (!input) throw new Error('Usage: node scripts/generate-ngc.mjs path/to/NGC.csv');
+const __dir = dirname(fileURLToPath(import.meta.url));
+// Input is the semicolon-separated OpenNGC database_files/NGC.csv (or .csv.gz).
+const input = process.argv[2] ?? join(__dir, 'data', 'OpenNGC.csv.gz');
+const output = join(__dir, '..', 'public', 'ngc.bin');
 const bytes = fs.readFileSync(input);
 const raw = (input.endsWith('.gz') ? gunzipSync(bytes) : bytes).toString('utf8');
 const [header, ...lines] = raw.trim().split(/\r?\n/);
@@ -20,9 +23,10 @@ for (const line of lines) {
     const match = /^(NGC|IC)(\d+)$/.exec(row.Name);
     const mag = row['V-Mag']?.trim() ? Number(row['V-Mag']) : NaN;
     if (!match || !Number.isFinite(mag) || ['Dup', 'NonEx'].includes(row.Type)) continue;
-    const type = ['OCl', 'GCl', 'GClN', 'Cl+N'].includes(row.Type) ? 3
+    // Cl+N (p. ej. NGC 1976 / Gran Nebulosa de Orión M42) se clasifica como nebulosa (2).
+    const type = ['OCl', 'GCl', 'GClN'].includes(row.Type) ? 3
         : ['G', 'GPair', 'GTrpl', 'GGroup'].includes(row.Type) ? 1
-            : ['PN', 'Neb', 'HII', 'RfN', 'SNR', 'EmN'].includes(row.Type) ? 2 : 4;
+            : ['PN', 'Neb', 'HII', 'RfN', 'SNR', 'EmN', 'Cl+N'].includes(row.Type) ? 2 : 4;
     if (type === 4) continue;
     const ra = coordinate(row.RA, true);
     const dec = coordinate(row.Dec);
@@ -39,5 +43,5 @@ objects.forEach((obj, i) => {
     buffer.writeUInt8(obj.type, offset + 16);
     buffer.writeUIntLE(obj.packedId, offset + 17, 3);
 });
-fs.writeFileSync('public/ngc.bin', buffer);
+fs.writeFileSync(output, buffer);
 console.log(JSON.stringify({ count: objects.length, inputSha256: crypto.createHash('sha256').update(raw).digest('hex') }));

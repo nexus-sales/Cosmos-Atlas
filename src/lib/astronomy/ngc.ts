@@ -51,7 +51,7 @@ export async function loadNGC(): Promise<NGCObject[]> {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 15_000);
         try {
-            const res = await fetch('/ngc.bin?v=2', { signal: controller.signal });
+            const res = await fetch('/ngc.bin?v=3', { signal: controller.signal });
             if (!res.ok) throw new Error('No se encontró ngc.bin');
             
             const buf = await res.arrayBuffer();

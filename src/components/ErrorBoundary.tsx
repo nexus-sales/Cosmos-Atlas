@@ -7,6 +7,8 @@ interface Props {
     children: ReactNode;
     /** Mensaje a mostrar en el fallback (opcional) */
     label?: string;
+    /** UI de recuperación opcional cuando el ErrorBoundary envuelve un Canvas completo */
+    fallback?: ReactNode;
 }
 
 interface State {
@@ -17,14 +19,6 @@ interface State {
 /**
  * Error Boundary genérico para componentes 3D/WebGL.
  * React necesita una class component para capturar errores en el árbol.
- *
- * Uso:
- *   <ErrorBoundary label="Estrellas">
- *     <Stars />
- *   </ErrorBoundary>
- *
- * En producción muestra un fallback mínimo (no pantalla blanca).
- * En desarrollo vuelca el mensaje en consola para diagnóstico.
  */
 export default class ErrorBoundary extends Component<Props, State> {
     constructor(props: Props) {
@@ -39,13 +33,16 @@ export default class ErrorBoundary extends Component<Props, State> {
     componentDidCatch(error: Error, info: ErrorInfo) {
         const label = this.props.label ?? 'componente';
         useAppStore.getState().reportRenderError(label, error.message);
-        console.error(`[ErrorBoundary] Crash en ${label}:`, error, info.componentStack);
+        if (process.env.NODE_ENV === 'development') {
+            console.error(`[ErrorBoundary] Crash en ${label}:`, error.name, error.message, info.componentStack);
+        } else {
+            console.error(`[ErrorBoundary] Crash en ${label}:`, error.name, error.message);
+        }
     }
 
     render() {
         if (this.state.hasError) {
-            // Fallback invisible en modo producción — no rompe el lienzo 3D restante
-            return null;
+            return this.props.fallback ?? null;
         }
         return this.props.children;
     }

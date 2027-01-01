@@ -4,8 +4,10 @@
  * Implements spherical harmonic expansion truncated at degree/order 4.
  * Updated to WMM2025 coefficients for accuracy during the 2025-2030 epoch.
  *
- * Source: NOAA/NCEI & BGS, WMM2025COF.txt
- * Valid epoch: 2025.0 – 2030.0
+ * NOTE (auditorias/contable.md C3): estos coeficientes truncados a grado/orden 4
+ * presentan ~0,6°–1,0° de desviación respecto a NOAA WMM2025.COF (n=12).
+ * PENDIENTE de importar literalmente el archivo oficial NOAA WMM2025.COF.
+ * No sustituye instrumentación de navegación calibrada.
  */
 
 // ── WMM2025 Gauss coefficients ────────────────────────────────────────────────
@@ -115,7 +117,8 @@ interface CacheEntry { lat: number; lon: number; year: number; value: number }
 let cache: CacheEntry | null = null;
 
 /**
- * Compute magnetic declination using WMM2020.
+ * Compute approximate magnetic declination (WMM2025 epoch 2025.0–2030.0, truncated n=4).
+ * Deviation vs official NOAA WMM2025.COF (n=12) is ~0.6°–1.0° (pending verbatim .COF import).
  *
  * @param lat  Geographic latitude  (degrees, positive north)
  * @param lon  Geographic longitude (degrees, positive east)

@@ -7,15 +7,15 @@ export function proxy(request: NextRequest) {
   // CSP Base - Move here from next.config.ts
   const cspHeader = `
     default-src 'self';
-    script-src 'self' 'nonce-${nonce}' 'strict-dynamic' https://va.vercel-scripts.com https://aladin.cds.unistra.fr ${process.env.NODE_ENV === 'development' ? "'unsafe-eval'" : ""};
-    style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;
-    img-src 'self' blob: data: https://*.supabase.co https://*.tile.openstreetmap.org https://celestrak.org https://aladin.cds.unistra.fr https://alasky.cds.unistra.fr https://alaskybis.cds.unistra.fr https://irsa.ipac.caltech.edu https://esahubble.org https://upload.wikimedia.org;
-    font-src 'self' https://fonts.gstatic.com;
+    script-src 'self' 'nonce-${nonce}' 'strict-dynamic' https://aladin.cds.unistra.fr ${process.env.NODE_ENV === 'development' ? "'unsafe-eval'" : ""};
+    style-src 'self' 'unsafe-inline';
+    img-src 'self' blob: data: https://*.supabase.co https://celestrak.org https://aladin.cds.unistra.fr https://alasky.cds.unistra.fr https://esahubble.org https://upload.wikimedia.org;
+    font-src 'self';
     object-src 'none';
     base-uri 'self';
     form-action 'self';
     frame-ancestors 'none';
-    connect-src 'self' https://*.supabase.co https://celestrak.org https://cdsweb.u-strasbg.fr https://aladin.cds.unistra.fr https://alasky.cds.unistra.fr https://alaskybis.cds.unistra.fr https://irsa.ipac.caltech.edu wss://*.supabase.co;
+    connect-src 'self' https://*.supabase.co https://celestrak.org https://cdsweb.u-strasbg.fr https://aladin.cds.unistra.fr https://alasky.cds.unistra.fr wss://*.supabase.co;
     worker-src 'self' blob:;
     report-uri /api/csp-report;
     report-to csp-endpoint;

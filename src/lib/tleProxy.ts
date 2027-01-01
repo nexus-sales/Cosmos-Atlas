@@ -3,6 +3,10 @@
 import { validatedTle } from '@/lib/astronomy/satelliteTracks';
 import { NextResponse } from 'next/server';
 import { checkRateLimit, isAllowedOrigin, rateLimitResponse } from '@/lib/server/rateLimit';
+import { readJsonWithLimit, readTextWithLimit } from '@/lib/server/fetchLimit';
+
+const MAX_TLE_BYTES = 2_000_000;
+const MAX_TLE_JSON_BYTES = 100_000;
 
 const TLE_HEADERS = {
     'Content-Type': 'text/plain; charset=utf-8',
@@ -17,12 +21,12 @@ async function fetchTlePlain(url: string, timeoutMs = 5000): Promise<string> {
         const res = await fetch(url, {
             signal: controller.signal,
             headers: {
-                'User-Agent': 'CosmosAtlas/1.0 (educational planetarium; contact admin@nexus-sales.eu)',
+                'User-Agent': 'CosmosAtlas/3.6 (educational planetarium; contact admin@nexus-sales.eu)',
                 'Accept': 'text/plain,*/*',
             },
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const text = await res.text();
+        const text = await readTextWithLimit(res, MAX_TLE_BYTES);
         if (text.split('\n').filter(l => l.trim()).length < 3) {
             throw new Error('Response too short to be valid TLE data');
         }
@@ -43,10 +47,10 @@ async function fetchTleIvanstanojevic(catnr: string, timeoutMs = 5000): Promise<
     try {
         const res = await fetch(url, {
             signal: controller.signal,
-            headers: { 'User-Agent': 'CosmosAtlas/1.0 (educational planetarium)' },
+            headers: { 'User-Agent': 'CosmosAtlas/3.6 (educational planetarium)' },
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const json = await res.json() as { name?: string; line1?: string; line2?: string };
+        const json = await readJsonWithLimit<{ name?: string; line1?: string; line2?: string }>(res, MAX_TLE_JSON_BYTES);
         if (!json.line1 || !json.line2) throw new Error('Missing line1/line2 in JSON response');
         // Reconstruct TLE text format
         const name = (json.name ?? `CATNR ${catnr}`).padEnd(24).slice(0, 24).trimEnd();

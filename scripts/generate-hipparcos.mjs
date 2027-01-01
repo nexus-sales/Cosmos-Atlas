@@ -1,7 +1,7 @@
 /**
  * generate-hipparcos.mjs
  * Descarga el catálogo Hipparcos (I/239/hip_main) desde VizieR TAP
- * y genera public/hipparcos.bin — 4 floats por estrella (ra, dec, mag, bv)
+ * y genera public/hipparcos.bin — 20 bytes por estrella (uint32 HIP + 4 floats: ra, dec, mag, bv)
  *
  * Uso: node scripts/generate-hipparcos.mjs
  * Requisito: Node 18+ (fetch nativo)

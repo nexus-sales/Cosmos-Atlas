@@ -44,7 +44,12 @@ function saveEntries(entries: ObsEntry[]): boolean {
 }
 
 function newId(): string {
-    return Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        return crypto.randomUUID();
+    }
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 const SEEING_LABELS = ['', 'Turbulento', 'Inestable', 'Regular', 'Bueno', 'Excelente'];
@@ -60,17 +65,40 @@ function formatDate(iso: string): string {
     });
 }
 
+function csvTextCell(value: unknown): string {
+    const str = String(value ?? '');
+    // Neutraliza formula injection (CWE-1236) al abrir el CSV en Excel/Calc.
+    const neutralized = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+    return `"${neutralized.replace(/"/g, '""')}"`;
+}
+
+function csvNumberCell(value: number): string {
+    return Number.isFinite(value) ? String(value) : '""';
+}
+
 function exportCSV(entries: ObsEntry[]) {
     const header = 'id,objeto,tipo,fecha,lat,lon,seeing,oscuridad,equipo,notas';
     const rows = entries.map(e =>
-        [e.id, `"${e.objectName}"`, e.objectType, e.date, e.lat, e.lon,
-         e.seeing, e.darkness, `"${e.equipment}"`, `"${e.notes.replace(/"/g, '""')}"`
+        [
+            csvTextCell(e.id),
+            csvTextCell(e.objectName),
+            csvTextCell(e.objectType),
+            csvTextCell(e.date),
+            csvNumberCell(e.lat),
+            csvNumberCell(e.lon),
+            csvNumberCell(e.seeing),
+            csvNumberCell(e.darkness),
+            csvTextCell(e.equipment),
+            csvTextCell(e.notes),
         ].join(',')
     );
-    const blob = new Blob([header + '\n' + rows.join('\n')], { type: 'text/csv' });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    const blob = new Blob([header + '\n' + rows.join('\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
     a.download = `cosmos-atlas-diario-${new Date().toISOString().slice(0,10)}.csv`;
     a.click();
+    URL.revokeObjectURL(url);
 }
 
 export default function ObservationJournal() {

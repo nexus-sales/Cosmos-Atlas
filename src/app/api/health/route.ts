@@ -32,12 +32,6 @@ export async function GET(request: Request) {
         status: 'ok',
         version: process.env.npm_package_version ?? '3.6.0',
         timestamp: new Date().toISOString(),
-        runtime: process.env.VERCEL ? 'vercel' : 'node',
-        distributedRateLimit: Boolean(process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN),
-        optionalServices: {
-            openai: Boolean(process.env.OPENAI_API_KEY),
-            supabase: Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY),
-        },
     };
     if (!deep) return NextResponse.json(base, { headers: { 'Cache-Control': 'no-store' } });
 
@@ -45,14 +39,14 @@ export async function GET(request: Request) {
     if (!limit.ok) return rateLimitResponse(limit);
     if (!deepCache || Date.now() - deepCache.ts > PROBE_TTL) {
         const results = await Promise.all([
-            probe('https://huggingface.co/datasets/juliensimon/starlink-tle-latest/resolve/main/data/starlink.tle'),
+            probe('https://celestrak.org/NORAD/elements/gp.php?CATNR=25544&FORMAT=tle'),
             probe('https://cdsweb.u-strasbg.fr/cgi-bin/nph-sesame/-oI/A?M31'),
             probe('https://ssd-api.jpl.nasa.gov/sbdb_query.api?fields=pdes&sb-kind=c&limit=1'),
             probe('https://api.open-meteo.com/v1/forecast?latitude=28.47&longitude=-16.30&current=temperature_2m'),
         ]);
         deepCache = {
             ts: Date.now(),
-            probes: Object.fromEntries(['starlink', 'sesame', 'jpl', 'openMeteo'].map((name, index) => [name, results[index]])),
+            probes: Object.fromEntries(['celestrak', 'sesame', 'jpl', 'openMeteo'].map((name, index) => [name, results[index]])),
         };
     }
     const degraded = Object.values(deepCache.probes).some((item) => !item.ok);

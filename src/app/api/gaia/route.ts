@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { checkRateLimit, isAllowedOrigin, rateLimitResponse } from '@/lib/server/rateLimit';
+import { readTextWithLimit } from '@/lib/server/fetchLimit';
 
 export const runtime = 'nodejs';
 
@@ -16,6 +17,8 @@ interface GaiaSource {
 
 const CACHE_TTL_MS = 30 * 60_000;
 const MAX_CACHE_ENTRIES = 96;
+const MAX_INFLIGHT = 16;
+const MAX_RESPONSE_BYTES = 3_000_000;
 const cache = new Map<string, { expires: number; sources: GaiaSource[] }>();
 const inflight = new Map<string, Promise<GaiaSource[]>>();
 const ESA_TAP = 'https://gea.esac.esa.int/tap-server/tap/sync';
@@ -44,7 +47,8 @@ function skyTileKey(ra: number, dec: number, radius: number, mag: number, limit:
     const raBin = Math.round(ra / raStep) % Math.max(1, Math.round(360 / raStep));
     const radiusBucket = Math.ceil(radius * 4) / 4;
     const magBucket = Math.ceil(mag * 2) / 2;
-    return `t:${decBand}:${raBin}:r${radiusBucket.toFixed(2)}:m${magBucket.toFixed(1)}:l${limit}`;
+    const limitBucket = Math.min(6000, Math.ceil(limit / 1000) * 1000);
+    return `t:${decBand}:${raBin}:r${radiusBucket.toFixed(2)}:m${magBucket.toFixed(1)}:l${limitBucket}`;
 }
 
 function getCachedLru(key: string): { sources: GaiaSource[]; stale: boolean } | null {
@@ -98,7 +102,7 @@ async function queryEsaTap(ra: number, dec: number, radius: number, mag: number,
             cache: 'no-store',
         });
         if (!response.ok) throw new Error(`Gaia TAP HTTP ${response.status}`);
-        return parseCsv(await response.text());
+        return parseCsv(await readTextWithLimit(response, MAX_RESPONSE_BYTES));
     } finally {
         clearTimeout(timeout);
     }
@@ -131,7 +135,11 @@ export async function GET(request: NextRequest) {
 
     let pending = inflight.get(key);
     if (!pending) {
-        pending = queryEsaTap(ra, dec, radius, mag, limit)
+        if (inflight.size >= MAX_INFLIGHT) {
+            return NextResponse.json({ error: 'Servicio Gaia ocupado temporalmente. Reintenta en unos segundos.' }, { status: 503 });
+        }
+        const queryLimit = Math.min(6000, Math.ceil(limit / 1000) * 1000);
+        pending = queryEsaTap(ra, dec, radius, mag, queryLimit)
             .then((sources) => {
                 setCachedLru(key, sources);
                 return sources;
@@ -143,7 +151,7 @@ export async function GET(request: NextRequest) {
     }
 
     try {
-        const sources = await pending;
+        const sources = (await pending).slice(0, limit);
         return NextResponse.json({ release: 'Gaia DR3', epoch: 2016, cached: false, tile: key, sources }, {
             headers: { 'Cache-Control': 'public, max-age=600, stale-while-revalidate=3600', 'X-Astronomy-Source': 'ESA Gaia Archive TAP' },
         });

@@ -67,9 +67,9 @@ export async function resolveObjectName(query: string): Promise<SesameResolution
     } catch (error) {
         clearTimeout(timer);
         if (error instanceof Error && error.name === 'AbortError') {
-            console.warn('[Sesame] Timeout al resolver:', query);
+            console.warn('[Sesame] Timeout al resolver nombre de objeto.');
         } else {
-            console.error('[Sesame] Error de conexión:', error);
+            console.error('[Sesame] Error de conexión:', error instanceof Error ? error.name : 'unknown');
         }
         // No cachear errores de red — el usuario puede reintentar
         return null;

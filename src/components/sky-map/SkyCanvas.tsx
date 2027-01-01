@@ -497,6 +497,7 @@ export default function SkyCanvas() {
     const isArAligning = arTargets !== null;
     const arTarget = arTargets?.[arTargetIndex] ?? null;
     const [arAlignmentMessage, setArAlignmentMessage] = useState<string | null>(null);
+    const [contextLost, setContextLost] = useState(false);
     const arOverlayReady = (viewMode !== 'camera' || followOrientation) && !isArAligning;
 
     // Cap DPR by quality tier to avoid rendering at 3× on flagship Android phones
@@ -581,6 +582,22 @@ export default function SkyCanvas() {
             {/* Fondo de Cámara para AR */}
             <CameraBackground />
 
+            <ErrorBoundary
+                label="SkyCanvas"
+                fallback={
+                    <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-black px-6 text-center text-white">
+                        <p className="text-sm font-semibold">No se pudo iniciar el visor 3D del cielo.</p>
+                        <p className="max-w-sm text-xs text-white/70">Comprueba que tu navegador permite aceleración gráfica WebGL y vuelve a intentarlo.</p>
+                        <button
+                            type="button"
+                            onClick={() => window.location.reload()}
+                            className="rounded-lg border border-cyan-300/40 bg-cyan-500/15 px-4 py-2 text-xs font-bold text-cyan-100 hover:bg-cyan-500/25"
+                        >
+                            Recargar atlas
+                        </button>
+                    </div>
+                }
+            >
             <Canvas
                 frameloop={preview ? 'never' : 'always'}
                 dpr={[1, maxDpr]}
@@ -596,6 +613,14 @@ export default function SkyCanvas() {
                 onCreated={({ gl }) => {
                     // Asegurar que el fondo del canvas sea transparente
                     gl.setClearColor(0x000000, 0);
+                    const canvasEl = gl.domElement;
+                    canvasEl.addEventListener('webglcontextlost', (event) => {
+                        event.preventDefault();
+                        setContextLost(true);
+                    });
+                    canvasEl.addEventListener('webglcontextrestored', () => {
+                        setContextLost(false);
+                    });
                 }}
             >
                 <FovZoom
@@ -634,7 +659,7 @@ export default function SkyCanvas() {
                     {/* Grupo rotado al sistema horizontal del observador */}
                     {arOverlayReady && <CelestialGroup>
                         {showMilkyWay && <ErrorBoundary label="MilkyWay"><MilkyWaySkyDome /></ErrorBoundary>}
-                        {/* Catálogo Hipparcos — 14.984 estrellas hasta mag 7, carga asíncrona */}
+                        {/* Catálogo Hipparcos — 14.211 estrellas hasta mag ~7, carga asíncrona */}
                         <ErrorBoundary label="HipparcosStars"><HipparcosStars /></ErrorBoundary>
                         {/* Gaia DR3 real, bajo demanda y solo al ampliar el campo. */}
                         <ErrorBoundary label="GaiaStars"><GaiaStars /></ErrorBoundary>
@@ -684,6 +709,21 @@ export default function SkyCanvas() {
                     <SceneReady />
                 </Suspense>
             </Canvas>
+            </ErrorBoundary>
+
+            {contextLost && (
+                <div role="alert" className="fixed inset-0 z-[95] flex flex-col items-center justify-center gap-3 bg-black/90 px-6 text-center text-white backdrop-blur-sm">
+                    <p className="text-sm font-semibold">Se perdió el contexto gráfico 3D (WebGL).</p>
+                    <p className="max-w-sm text-xs text-white/70">El sistema ha pausado el renderizado para liberar memoria gráfica. Puedes esperar unos segundos o recargar.</p>
+                    <button
+                        type="button"
+                        onClick={() => window.location.reload()}
+                        className="rounded-lg border border-cyan-300/40 bg-cyan-500/15 px-4 py-2 text-xs font-bold text-cyan-100 hover:bg-cyan-500/25"
+                    >
+                        Recargar atlas
+                    </button>
+                </div>
+            )}
 
             {viewMode === 'camera' && followOrientation && !isArAligning && (
                 <button

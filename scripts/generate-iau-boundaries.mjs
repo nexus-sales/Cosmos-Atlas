@@ -16,7 +16,8 @@ const rows = readFileSync(inputPath, 'utf8')
     .map((line) => {
         const [raHours, decDegrees, edgeId] = line.split(/\s+/);
         return { ra: Number(raHours) * 15, dec: Number(decDegrees), edgeId };
-    });
+    })
+    .filter((row) => Number.isFinite(row.ra) && Number.isFinite(row.dec) && row.ra >= 0 && row.ra <= 360 && row.dec >= -90 && row.dec <= 90 && Boolean(row.edgeId));
 
 const paths = [];
 for (const row of rows) {

@@ -1,5 +1,7 @@
 # Mitigacion de riesgos de dependencias (Aurek)
 
+> **Nota de actualización (2027-01-01):** documento histórico de `2026-05-22`. `sharp` ya resuelve `0.35.5` (y `@img/sharp-libvips-*` `1.3.4`) en `package-lock.json` sin avisos `high`/`critical` en `npm audit` hoy. El seguimiento activo vive en `VIGILANCIA.md`.
+
 Fecha: 2026-05-22
 
 ## Resumen

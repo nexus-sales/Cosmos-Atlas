@@ -1,5 +1,7 @@
 # Code Audit Report: Cosmos Atlas
 
+> **Documento histórico:** este informe describe una versión anterior del repositorio (p. ej. referencia `MilkyWay.tsx`, ahora reemplazado por `MilkyWaySkyDome.tsx`, y no cubre `/api/astronomer` ni `CameraNavigator`). Las revisiones vigentes viven en `auditorias/`.
+
 ## 1. Stars (`src/components/sky-map/Stars.tsx`)
 - **Status:** **Implemented**
 - **Details:** 

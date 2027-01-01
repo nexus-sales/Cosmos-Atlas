@@ -67,4 +67,29 @@ describe('POST /api/astronomer', () => {
         expect(calledModels).not.toContain('gpt-4.1-mini');
         expect(calledModels).toEqual(['gpt-6-luna']);
     });
+
+    it('does not retry on deterministic 401/400 responses and omits Zod internals on 400', async () => {
+        process.env.OPENAI_API_KEY = 'test-key-not-real';
+        process.env.OPENAI_MODEL = 'gpt-6-luna';
+
+        const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+            Response.json({ error: { message: 'bad key' } }, { status: 401 }),
+        );
+
+        const res = await POST(jsonRequest(JSON.stringify({
+            question: '¿Cómo se ve Júpiter?',
+            mode: 'openai',
+        }), '198.51.100.13'));
+
+        expect(res.status).toBe(200);
+        const body = await res.json() as { source: string; warning?: string };
+        expect(body.source).toBe('local');
+        expect(body.warning).toBe('AI fallback');
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+        const badRes = await POST(jsonRequest(JSON.stringify({ question: 'x' }), '198.51.100.14'));
+        expect(badRes.status).toBe(400);
+        const badBody = await badRes.json() as Record<string, unknown>;
+        expect(badBody.details).toBeUndefined();
+    });
 });

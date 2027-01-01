@@ -4,7 +4,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
     // Imagen Docker minima para Dokploy (genera .next/standalone)
     output: "standalone",
-    // Headers de caché para los catálogos binarios grandes
+    poweredByHeader: false,
+    // Headers de caché para los catálogos binarios grandes y seguridad básica en /api/*
     async headers() {
         return [
             {
@@ -13,6 +14,19 @@ const nextConfig: NextConfig = {
                     {
                         key: "Cache-Control",
                         value: "public, max-age=7776000, immutable", // 90 días
+                    },
+                ],
+            },
+            {
+                source: "/api/:path*",
+                headers: [
+                    {
+                        key: "X-Content-Type-Options",
+                        value: "nosniff",
+                    },
+                    {
+                        key: "Referrer-Policy",
+                        value: "strict-origin-when-cross-origin",
                     },
                 ],
             },

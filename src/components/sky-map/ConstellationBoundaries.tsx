@@ -62,7 +62,7 @@ export default function ConstellationBoundaries() {
     useEffect(() => {
         if (!visible || paths.length > 0) return;
         const controller = new AbortController();
-        void fetch('/iau-boundaries.bin', { signal: controller.signal })
+        void fetch('/iau-boundaries.bin?v=1', { signal: controller.signal })
             .then((response) => {
                 if (!response.ok) throw new Error(`HTTP ${response.status}`);
                 return response.arrayBuffer();

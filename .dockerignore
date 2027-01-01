@@ -10,3 +10,8 @@ tsconfig.tsbuildinfo
 .agents
 .qwen
 .claude
+docs
+tests
+scripts
+auditorias
+*.md

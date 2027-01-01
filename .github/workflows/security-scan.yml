@@ -1,17 +1,20 @@
 name: Security Scan
 
-# Corre en cada push y en cada Pull Request — nadie tiene que acordarse de invocarlo.
+# Corre en cada push, PR y una vez por semana para detectar nuevos avisos.
 on:
   push:
     branches: [main, master, develop]
   pull_request:
     branches: [main, master, develop]
+  schedule:
+    - cron: "0 6 * * 1"
 
 jobs:
   secrets:
     name: Secretos (gitleaks)
     runs-on: ubuntu-latest
     steps:
+      # PENDIENTE: fijar SHA completo de 40 chars verificado en el release oficial.
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0   # historial completo — un secreto borrado del HEAD sigue comprometido
@@ -23,12 +26,13 @@ jobs:
   sast:
     name: Análisis estático (semgrep)
     runs-on: ubuntu-latest
+    container:
+      image: semgrep/semgrep:latest
     steps:
+      # PENDIENTE: fijar digest de semgrep/semgrep y SHA de actions/checkout.
       - uses: actions/checkout@v4
       - name: Run semgrep
-        uses: returntocorp/semgrep-action@v1
-        with:
-          config: auto
+        run: semgrep scan --config p/default --config p/typescript --metrics=off --error
 
   dependencias-node:
     name: Dependencias (npm audit)

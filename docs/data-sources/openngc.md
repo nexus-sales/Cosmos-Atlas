@@ -11,9 +11,9 @@ La copia de `scripts/data/OpenNGC.csv.gz` procede de `database_files/NGC.csv` de
 
 Ejecutar `node scripts/generate-ngc.mjs` desde la raíz. Usa la copia comprimida incluida, sin descargar dependencias ni datos. Admite otro CSV OpenNGC como primer argumento.
 
-El binario contiene 3.987 objetos con identificador NGC/IC numérico canónico, coordenadas y magnitud V publicada. Se excluyen duplicados, entradas inexistentes, sufijos de componentes, tipos estelares y objetos sin magnitud V. Las magnitudes B y los valores ausentes se excluyen del catálogo fotométrico. Un tamaño ausente se almacena como cero y la ficha deja el tamaño sin especificar.
+El binario contiene 3.987 objetos con identificador NGC/IC numérico canónico, coordenadas y magnitud V publicada. Se excluyen duplicados, entradas inexistentes, sufijos de componentes, tipos estelares y objetos sin magnitud V. Las magnitudes B y los valores ausentes se excluyen del catálogo fotométrico. Un tamaño ausente se almacena como cero y la ficha deja el tamaño sin especificar. El tipo `Cl+N` (p. ej. `NGC 1976` / M42) se clasifica como nebulosa (`type = 2`).
 
-Cada registro conserva los 20 bytes originales. Los tres bytes antes reservados codifican el identificador como uint24LE, con el bit 23 para IC y el resto para el número. Cero identifica registros del formato antiguo, que se muestran como filas anónimas. La URL incluye `?v=2` para renovar datos almacenados en caché.
+Cada registro conserva los 20 bytes originales. Los tres bytes antes reservados codifican el identificador como uint24LE, con el bit 23 para IC y el resto para el número. Cero identifica registros del formato antiguo, que se muestran como filas anónimas. La URL incluye `?v=3` para renovar datos almacenados en caché.
 
 ## Exploración
 

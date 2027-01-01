@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import * as Astronomy from 'astronomy-engine';
 import { equatorialTo3D, equatorialToHorizontal3D, applyRefraction, equToHor } from '../transforms';
 import { getLST } from '../time';
 
@@ -128,6 +129,34 @@ describe('equatorialToHorizontal3D', () => {
 
                 expect(Math.abs(got.alt - expected.alt)).toBeLessThan(0.8);
                 expect(azDiff(got.az, expected.az)).toBeLessThan(0.6);
+            }
+        }
+    });
+
+    it('matches independent astronomy-engine Horizon reference for stars above the horizon', () => {
+        const date = new Date('2026-06-24T22:00:00.000Z');
+        const observers = [
+            { lat: 28.3, lon: -16.3 },
+            { lat: 53.27, lon: -9.05 },
+            { lat: -34.6, lon: -58.4 },
+        ];
+        const stars = [
+            { slot: Astronomy.Body.Star1, ra: 279.2347, dec: 38.7837 },
+            { slot: Astronomy.Body.Star2, ra: 213.9153, dec: 19.1824 },
+            { slot: Astronomy.Body.Star3, ra: 201.2983, dec: -11.1613 },
+        ];
+
+        for (const observer of observers) {
+            const obs = new Astronomy.Observer(observer.lat, observer.lon, 0);
+            for (const star of stars) {
+                Astronomy.DefineStar(star.slot, star.ra / 15, star.dec, 100);
+                const eqDate = Astronomy.Equator(star.slot, date, obs, true, true);
+                const ref = Astronomy.Horizon(date, obs, eqDate.ra, eqDate.dec, 'normal');
+                if (ref.altitude < 5) continue;
+
+                const got = equToHor(star.ra, star.dec, observer.lat, observer.lon, date);
+                expect(Math.abs(got.alt - ref.altitude)).toBeLessThan(0.05);
+                expect(azDiff(got.az, ref.azimuth)).toBeLessThan(0.05);
             }
         }
     });

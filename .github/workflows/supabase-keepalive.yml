@@ -7,8 +7,7 @@ name: Supabase Keep-Alive
 
 on:
   schedule:
-    # Domingo y miercoles a las 03:00 UTC. GitHub Actions corre en UTC;
-    # no hace falta ajustar zona horaria, solo caer dentro de la ventana de 7 dias.
+    # Domingo y miercoles a las 03:00 UTC. GitHub Actions corre en UTC.
     - cron: "0 3 * * 0,3"
   workflow_dispatch: {}
 
@@ -19,25 +18,28 @@ jobs:
     env:
       # URL del proyecto: publica por diseno (va en el bundle JS de la app).
       SUPABASE_URL: "https://pyxmpgkuvkejzgeudclx.supabase.co"
-      # La anon/publishable key hoy no tiene GRANT de lectura sobre las
-      # tablas de catalogo (401 permission denied), asi que el ping usa la
-      # service-role key -- esta SI es sensible, se guarda como secret
-      # cifrado del repo, nunca en texto plano.
-      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      # Minimo privilegio: public.planets_cos concede GRANT SELECT a anon
+      # (ver supabase/migrations/002_catalog_schema_baseline_and_grants.sql).
+      # No usar SUPABASE_SERVICE_ROLE_KEY aqui.
+      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
     steps:
       - name: SELECT real sobre planets_cos
         run: |
-          status=$(curl -s -o /tmp/response.json -w "%{http_code}" \
-            -H "apikey: ${SUPABASE_SERVICE_ROLE_KEY}" \
-            -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
-            "${SUPABASE_URL}/rest/v1/planets_cos?select=id&limit=1")
-
-          echo "HTTP status: $status"
-          cat /tmp/response.json
-
-          if [ "$status" != "200" ]; then
-            echo "::error::Supabase no respondio 200 (status=$status) -- revisar si el proyecto esta pausado o la tabla/clave cambiaron."
+          if [ -z "${SUPABASE_ANON_KEY}" ]; then
+            echo "::error::Falta el secreto SUPABASE_ANON_KEY en GitHub Actions."
             exit 1
           fi
 
-          echo "OK -- consulta real contra la base de datos completada, el proyecto sigue activo."
+          status=$(curl -s -o /dev/null -w "%{http_code}" \
+            -H "apikey: ${SUPABASE_ANON_KEY}" \
+            -H "Authorization: Bearer ${SUPABASE_ANON_KEY}" \
+            "${SUPABASE_URL}/rest/v1/planets_cos?select=id&limit=1")
+
+          echo "HTTP status: $status"
+
+          if [ "$status" != "200" ]; then
+            echo "::error::Supabase no respondio 200 (status=$status) -- revisar si el proyecto esta pausado o si cambio el GRANT SELECT de anon."
+            exit 1
+          fi
+
+          echo "OK -- consulta real contra planets_cos completada."

@@ -39,6 +39,7 @@ const eslintConfig = defineConfig([
     "test-results/**",
     "tmp/**",
     "docs/dev-notes/tmp/**",
+    ".agents/**",
     "public/sw.js",
     "next-env.d.ts",
   ]),

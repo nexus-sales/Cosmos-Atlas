@@ -264,12 +264,12 @@ export default function ViewModeWidget() {
                     <p className="text-[11px] text-white/78 uppercase tracking-[0.18em] font-semibold mb-1.5">Comprobación de sensores</p>
                     <p className="text-[11px] text-white/55 leading-relaxed mb-2.5">
                         {calibrationPhase === 'running'
-                            ? 'Mueve el movil en forma de 8 durante 3 segundos.'
+                            ? 'Mueve el móvil en forma de 8 durante 3 segundos.'
                             : needsCalibration
-                                ? 'Señal magnetica inestable. Haz un movimiento en forma de 8 y recalibra.'
+                                ? 'Señal magnética inestable. Haz un movimiento en forma de 8 y recalibra.'
                                 : permission === 'denied'
-                                    ? 'La vista manual sigue disponible. Si quieres apuntar con el movil, activa el permiso de sensores en el navegador.'
-                                    : 'Puedes usar dos metodos: navegacion manual o giroscopio. Activa el giroscopio solo cuando quieras apuntar con el movil.'}
+                                    ? 'La vista manual sigue disponible. Si quieres apuntar con el móvil, activa el permiso de sensores en el navegador.'
+                                    : 'Puedes usar navegación manual o giroscopio. La cámara y los sensores se procesan solo en este dispositivo; no se graban ni suben.'}
                     </p>
 
                     {calibrationPhase === 'running' && (

@@ -583,10 +583,18 @@ const LOCAL_DATA_KEYS = [
 ];
 
 function PrivacyControls() {
-    const clearLocalData = () => {
-        if (!window.confirm('¿Borrar ajustes, historial, cachés y diario guardados en este navegador? Esta acción no se puede deshacer.')) return;
+    const clearLocalData = async () => {
+        if (!window.confirm('¿Borrar ajustes, historial, cachés del navegador y diario guardados localmente? Esta acción no se puede deshacer.')) return;
         LOCAL_DATA_KEYS.forEach((key) => window.localStorage.removeItem(key));
         window.sessionStorage.removeItem('cosmos_booted');
+        if (typeof caches !== 'undefined') {
+            try {
+                const keys = await caches.keys();
+                await Promise.all(keys.map((key) => caches.delete(key)));
+            } catch {
+                // Ignorar si Cache API no está disponible en el contexto actual.
+            }
+        }
         window.location.reload();
     };
     return (

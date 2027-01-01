@@ -1,7 +1,11 @@
 /** Starlink TLE proxy with real, independently hosted fallbacks. */
 import { NextResponse } from 'next/server';
 import { checkRateLimit, isAllowedOrigin, rateLimitResponse } from '@/lib/server/rateLimit';
+import { readJsonWithLimit, readTextWithLimit } from '@/lib/server/fetchLimit';
 import { limitTleCatalog } from '@/lib/astronomy/starlinkTle';
+
+const MAX_STARLINK_BYTES = 5_000_000;
+const MAX_IVAN_BYTES = 500_000;
 
 let cache: { ts: number; data: string } | null = null;
 let pending: Promise<{ data: string; source: string }> | null = null;
@@ -28,7 +32,7 @@ async function fetchPlain(url: string, timeoutMs: number) {
         },
     });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    return limitTleCatalog(await response.text(), MAX_SATELLITES);
+    return limitTleCatalog(await readTextWithLimit(response, MAX_STARLINK_BYTES), MAX_SATELLITES);
 }
 
 async function fetchIvan(timeoutMs = 5_000) {
@@ -37,7 +41,7 @@ async function fetchIvan(timeoutMs = 5_000) {
         headers: { 'User-Agent': 'CosmosAtlas/3.6 (educational planetarium)' },
     });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const json = await response.json() as { member?: Array<{ name?: string; line1?: string; line2?: string }> };
+    const json = await readJsonWithLimit<{ member?: Array<{ name?: string; line1?: string; line2?: string }> }>(response, MAX_IVAN_BYTES);
     const text = (json.member ?? [])
         .filter((sat) => sat.line1 && sat.line2)
         .flatMap((sat) => [(sat.name ?? 'STARLINK').slice(0, 24), sat.line1!, sat.line2!])
@@ -57,9 +61,9 @@ function tleResponse(data: string, source: string, stale = false) {
 
 async function fetchFromSources(): Promise<{ data: string; source: string }> {
     const sources: Array<{ name: string; load: () => Promise<string> }> = [
-        { name: 'Hugging Face daily CelesTrak mirror', load: () => fetchPlain(HF_DAILY_TLE, 8_000) },
-        { name: 'NASA TLE API', load: () => fetchIvan() },
         ...CELESTRAK_SOURCES.map((url) => ({ name: new URL(url).hostname, load: () => fetchPlain(url, 5_000) })),
+        { name: 'tle.ivanstanojevic.me', load: () => fetchIvan() },
+        { name: 'Hugging Face daily CelesTrak mirror', load: () => fetchPlain(HF_DAILY_TLE, 8_000) },
     ];
 
     for (const source of sources) {
