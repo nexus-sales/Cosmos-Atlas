@@ -187,7 +187,6 @@ export default function NGCObjects() {
             setLabels(visibleLabels);
         }
         geometry.setDrawRange(0, count);
-        geometry.computeBoundingSphere();
         posAttr.needsUpdate = true;
         colAttr.needsUpdate = true;
         sizAttr.needsUpdate = true;

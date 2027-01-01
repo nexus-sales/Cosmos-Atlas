@@ -1,14 +1,12 @@
 'use client';
 
-import { useEffect, useRef, useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { Html } from '@react-three/drei';
-import { useFrame } from '@react-three/fiber';
 import { cn } from '@/lib/utils';
 import { useAppStore } from '@/stores/useAppStore';
-import { sunHorRef } from '@/lib/skyRefs';
 import { useTerrain } from '@/hooks/useTerrain';
-import type { HorizonBand, HorizonPoint } from '@/lib/astronomy/horizonProfile';
+import { horizonAltitudeAtAzimuth, type HorizonBand, type HorizonPoint } from '@/lib/astronomy/horizonProfile';
 
 const DEFAULT_FLAT_PROFILE: HorizonPoint[] = Array.from({ length: 72 }, (_, index) => ({
     azimuth: index * 5,
@@ -55,8 +53,9 @@ function TerrainBandMesh({ band, index, nightMode }: { band: HorizonBand; index:
     const radius = 78.0 + index * 0.6;
     const geometry = useMemo(() => terrainGeometry(band.profile, radius), [band.profile, radius]);
     useEffect(() => () => geometry.dispose(), [geometry]);
-    const dayColors = ['#071019', '#0a1620', '#10202a', '#172b35'];
-    const nightColors = ['#050000', '#080101', '#0c0202', '#120303'];
+    // Perspectiva aérea sutil: bandas cercanas más oscuras, lejanas más brumosas
+    const dayColors = ['#050b12', '#08131d', '#0d1e29', '#142b38'];
+    const nightColors = ['#040000', '#070101', '#0b0202', '#120303'];
     return (
         <mesh geometry={geometry} renderOrder={200 + index}>
             <meshBasicMaterial
@@ -87,7 +86,7 @@ function TerrainHorizon() {
                 : (
                     <mesh geometry={fallbackGeometry} renderOrder={200}>
                         <meshBasicMaterial
-                            color={nightMode ? '#070000' : '#07101a'}
+                            color={nightMode ? '#060000' : '#060e18'}
                             side={THREE.DoubleSide}
                             depthWrite
                             depthTest
@@ -106,117 +105,26 @@ function TerrainHorizon() {
     );
 }
 
-/**
- * Resplandor direccional en el horizonte durante el crepúsculo.
- * Visible cuando el Sol está entre −18° y +12° de altitud.
- * El abanico de luz apunta hacia el azimut solar.
- */
-function SunriseGlow() {
-    const meshRef  = useRef<THREE.Mesh>(null);
-    const mesh2Ref = useRef<THREE.Mesh>(null);
-
-    // Abanico horizontal (fan en el plano XZ) — 120° de apertura
-    const fanGeom = useMemo(() => {
-        const segments = 24;
-        const halfAngle = Math.PI * (60 / 180); // 60° a cada lado
-        const r = 92;
-        const verts: number[] = [];
-        const idx: number[] = [];
-
-        verts.push(0, 1, 0); // apex ligeramente sobre el horizonte
-        for (let i = 0; i <= segments; i++) {
-            const t = i / segments;
-            const a = -halfAngle + t * 2 * halfAngle;
-            verts.push(Math.sin(a) * r, 0, -Math.cos(a) * r);
-        }
-        for (let i = 0; i < segments; i++) idx.push(0, i + 1, i + 2);
-
-        const g = new THREE.BufferGeometry();
-        g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(verts), 3));
-        g.setIndex(idx);
-        return g;
-    }, []);
-
-    // Haz vertical más estrecho — efecto columna de luz
-    const beamGeom = useMemo(() => {
-        const r = 88;
-        const halfW = Math.PI * (18 / 180);
-        const h = 30;
-        const verts = [
-            0, h, 0,
-            Math.sin(-halfW) * r, 0, -Math.cos(-halfW) * r,
-            Math.sin(halfW) * r, 0, -Math.cos(halfW) * r,
-        ];
-        const g = new THREE.BufferGeometry();
-        g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(verts), 3));
-        g.setIndex([0, 1, 2]);
-        return g;
-    }, []);
-
-    useFrame(() => {
-        const { alt, az } = sunHorRef;
-        // Este abanico aditivo producía grandes triángulos naranjas. El
-        // crepúsculo continuo se calcula ahora dentro de AtmosphericSky.
-        const visible = false;
-
-        [meshRef.current, mesh2Ref.current].forEach(m => {
-            if (m) m.visible = visible;
-        });
-        if (!visible) return;
-
-        // Intensidad: máxima en alt=0, cero en los extremos
-        const t = alt < 0 ? 1 + alt / 18 : 1 - alt / 12;
-        const intensity = Math.max(0, Math.pow(t, 1.4));
-
-        const azRad = -THREE.MathUtils.degToRad(az);
-        if (meshRef.current) {
-            meshRef.current.rotation.y = azRad;
-            (meshRef.current.material as THREE.MeshBasicMaterial).opacity = intensity * 0.28;
-        }
-        if (mesh2Ref.current) {
-            mesh2Ref.current.rotation.y = azRad;
-            (mesh2Ref.current.material as THREE.MeshBasicMaterial).opacity = intensity * 0.40;
-        }
-    });
-
-    return (
-        <>
-            {/* Abanico amplio */}
-            <mesh ref={meshRef} geometry={fanGeom} renderOrder={3}>
-                <meshBasicMaterial
-                    color="#ff6622"
-                    transparent
-                    opacity={0}
-                    side={THREE.DoubleSide}
-                    depthWrite={false}
-                    blending={THREE.AdditiveBlending}
-                />
-            </mesh>
-            {/* Haz central más brillante */}
-            <mesh ref={mesh2Ref} geometry={beamGeom} renderOrder={4}>
-                <meshBasicMaterial
-                    color="#ffaa44"
-                    transparent
-                    opacity={0}
-                    side={THREE.DoubleSide}
-                    depthWrite={false}
-                    blending={THREE.AdditiveBlending}
-                />
-            </mesh>
-        </>
-    );
-}
+const CARDINALS = [
+    { label: 'N',  az: 0,   dayColor: '#ff5f5f', isNorth: true },
+    { label: 'NE', az: 45,  dayColor: '#6f90b4' },
+    { label: 'E',  az: 90,  dayColor: '#8cb2f2' },
+    { label: 'SE', az: 135, dayColor: '#6f90b4' },
+    { label: 'S',  az: 180, dayColor: '#7c82f2' },
+    { label: 'SO', az: 225, dayColor: '#6f90b4' },
+    { label: 'O',  az: 270, dayColor: '#8cb2f2' },
+    { label: 'NO', az: 315, dayColor: '#6f90b4' },
+] as const;
 
 /**
  * Horizonte en espacio MUNDO (sin rotación con el cielo).
- */
-/**
- * Horizonte Premium: 
- * Reemplaza la línea simple por un gradiente atmosférico y un suelo con más estilo.
+ * - Relieve DEM multicapa con perspectiva aérea sutil.
+ * - Puntos cardinales posicionados sobre la silueta real y respetando nightMode.
  */
 export default function Horizon() {
     const viewMode = useAppStore(s => s.viewMode);
     const nightMode = useAppStore(s => s.settings.nightMode);
+    const { profile } = useTerrain();
 
     if (viewMode === 'camera') return null;
 
@@ -224,7 +132,6 @@ export default function Horizon() {
 
     return (
         <group>
-            <SunriseGlow />
             <TerrainHorizon />
             {/* ── Suelo Profundo ─── */}
             <mesh
@@ -234,7 +141,7 @@ export default function Horizon() {
             >
                 <circleGeometry args={[77, 64]} />
                 <meshBasicMaterial
-                    color="#010205"
+                    color={nightMode ? '#040000' : '#010205'}
                     side={THREE.FrontSide}
                     depthWrite={true}
                     depthTest={true}
@@ -247,10 +154,9 @@ export default function Horizon() {
                 <meshBasicMaterial
                     color={nightMode ? '#220000' : '#1e3a5a'}
                     transparent
-                    opacity={0.8}
+                    opacity={0.7}
                     side={THREE.DoubleSide}
                     depthWrite={false}
-                    blending={THREE.NormalBlending}
                 />
             </mesh>
 
@@ -261,10 +167,10 @@ export default function Horizon() {
                 renderOrder={4}
             >
                 <ringGeometry args={[85, 115, 128]} />
-                <meshBasicMaterial 
-                    color={accentColor} 
-                    transparent 
-                    opacity={0.3} 
+                <meshBasicMaterial
+                    color={accentColor}
+                    transparent
+                    opacity={0.26}
                     side={THREE.DoubleSide}
                     blending={THREE.AdditiveBlending}
                     depthWrite={false}
@@ -278,45 +184,68 @@ export default function Horizon() {
                 renderOrder={5}
             >
                 <ringGeometry args={[90, 105, 128]} />
-                <meshBasicMaterial 
-                    color={nightMode ? '#ff1111' : '#4ba3e3'} 
-                    transparent 
-                    opacity={0.25} 
+                <meshBasicMaterial
+                    color={nightMode ? '#ff1111' : '#4ba3e3'}
+                    transparent
+                    opacity={0.2}
                     blending={THREE.AdditiveBlending}
                     depthWrite={false}
                 />
             </mesh>
 
-            {/* ── Puntos cardinales mejorados ────────── */}
-            <CardinalPoint label="N" az={0} color={nightMode ? "#ff4444" : "#ff5555"} isNorth />
-            <CardinalPoint label="NE" az={45} color="#6688aa" />
-            <CardinalPoint label="E" az={90} color="#88aaee" />
-            <CardinalPoint label="SE" az={135} color="#6688aa" />
-            <CardinalPoint label="S" az={180} color="#7777ee" />
-            <CardinalPoint label="SO" az={225} color="#6688aa" />
-            <CardinalPoint label="O" az={270} color="#88aaee" />
-            <CardinalPoint label="NO" az={315} color="#6688aa" />
+            {/* ── Puntos cardinales anclados sobre el relieve real ─── */}
+            {CARDINALS.map((c) => {
+                const terrainAlt = profile.length >= 3 ? horizonAltitudeAtAzimuth(profile, c.az) : 0;
+                const isMain = c.label.length === 1;
+                const color = nightMode
+                    ? (c.label === 'N' ? '#ff3333' : isMain ? '#cc2a2a' : '#882020')
+                    : c.dayColor;
+                return (
+                    <CardinalPoint
+                        key={c.label}
+                        label={c.label}
+                        az={c.az}
+                        altitudeDeg={Math.max(0, terrainAlt) + (isMain ? 1.4 : 0.7)}
+                        color={color}
+                        isNorth={'isNorth' in c ? c.isNorth : false}
+                    />
+                );
+            })}
         </group>
     );
 }
 
-function CardinalPoint({ label, az, color, isNorth }: { label: string; az: number; color: string; isNorth?: boolean }) {
-    const rad = THREE.MathUtils.degToRad(az);
+function CardinalPoint({
+    label,
+    az,
+    altitudeDeg,
+    color,
+    isNorth,
+}: {
+    label: string;
+    az: number;
+    altitudeDeg: number;
+    color: string;
+    isNorth?: boolean;
+}) {
+    const azRad = THREE.MathUtils.degToRad(az);
+    const altRad = THREE.MathUtils.degToRad(altitudeDeg);
     const r = 77;
-    const x = r * Math.sin(rad);
-    const z = -r * Math.cos(rad);
+    const x = r * Math.cos(altRad) * Math.sin(azRad);
+    const y = r * Math.sin(altRad);
+    const z = -r * Math.cos(altRad) * Math.cos(azRad);
     const isMain = label.length === 1;
-    
+
     return (
-        <Html position={[x, isMain ? 1.5 : 0.6, z]} center zIndexRange={[10, 0]}>
-            <div 
+        <Html position={[x, y, z]} center zIndexRange={[10, 0]}>
+            <div
                 className={cn(
                     "flex flex-col items-center pointer-events-none select-none transition-all duration-500",
-                    isMain ? "opacity-90 scale-100" : "opacity-40 scale-[0.85]"
+                    isMain ? "opacity-90 scale-100" : "opacity-45 scale-[0.85]"
                 )}
                 style={{ color }}
             >
-                <div 
+                <div
                     className={cn(
                         "font-sans tracking-widest",
                         isNorth ? "font-[900]" : "font-[600]"
@@ -329,9 +258,9 @@ function CardinalPoint({ label, az, color, isNorth }: { label: string; az: numbe
                     {label}
                 </div>
                 {isMain && (
-                    <div 
-                        className="w-1 h-1 rounded-full mt-1" 
-                        style={{ backgroundColor: color, boxShadow: `0 0 8px ${color}` }} 
+                    <div
+                        className="w-1 h-1 rounded-full mt-1"
+                        style={{ backgroundColor: color, boxShadow: `0 0 8px ${color}` }}
                     />
                 )}
             </div>

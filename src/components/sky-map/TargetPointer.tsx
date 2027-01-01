@@ -70,7 +70,7 @@ export default function TargetPointer() {
     const isGalaxy = 'type' in targetedObject && (targetedObject as { type: string }).type === 'galaxy';
     const isNebula = 'type' in targetedObject && (targetedObject as { type: string }).type === 'nebula';
     const isPlanet = 'kind' in targetedObject && (targetedObject as { kind: string }).kind === 'planet';
-    const isConstellation = isPlanet && (targetedObject as { symbol: string }).symbol === '\u2736';
+    const isConstellation = isPlanet && (targetedObject as { symbol: string }).symbol === '\u2726';
 
 
 
@@ -101,13 +101,12 @@ export default function TargetPointer() {
                     const ix = Math.cos(rad) * 1.5;
                     const iy = Math.sin(rad) * 1.5;
                     return (
-                        <mesh key={angle} position={[ix, iy, 0]} renderOrder={10}>
+                        <mesh key={angle} position={[ix, iy, 0]} rotation={[0, 0, rad + Math.PI / 2]} renderOrder={10}>
                             <planeGeometry args={[0.08, 0.45]} />
                             <meshBasicMaterial
                                 color={accentColor}
                                 transparent opacity={0.7}
                                 side={THREE.DoubleSide} depthWrite={false}
-                                rotation-z={rad}
                             />
                         </mesh>
                     );

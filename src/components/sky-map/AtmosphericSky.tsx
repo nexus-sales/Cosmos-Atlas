@@ -4,9 +4,8 @@ import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useAppStore } from '@/stores/useAppStore';
-import * as Astronomy from 'astronomy-engine';
 import { lunarSkyGlow } from '@/lib/astronomy/skyBrightness';
-import { moonHorRef } from '@/lib/skyRefs';
+import { moonHorRef, sunHorRef } from '@/lib/skyRefs';
 
 const SKY_VERTEX_SHADER = `
     varying vec3 vWorldPosition;
@@ -20,19 +19,19 @@ const SKY_FRAGMENT_SHADER = `
     uniform vec3 uSunPos;
     uniform vec3 uMoonPos;
     uniform float uMoonGlow;
-    uniform float uTime;
     uniform float uBortle;
     uniform float uSuppression;
+    uniform bool uNightMode;
     varying vec3 vWorldPosition;
 
-    const vec3 EarthBlue  = vec3(0.04, 0.18, 0.52);
-    const vec3 SpaceBlack = vec3(0.001, 0.002, 0.005);
+    const vec3 ZenithBlue  = vec3(0.032, 0.145, 0.48);
+    const vec3 HorizonBlue = vec3(0.18, 0.34, 0.56);
+    const vec3 OzoneTint   = vec3(0.035, 0.055, 0.16);
+    const vec3 SpaceBlack  = vec3(0.001, 0.002, 0.006);
 
-    // Colores de contaminación lumínica reales:
-    // Bortle 5-6: ámbar suave (alumbrado sodio)
-    // Bortle 8-9: naranja-blanco intenso (LED moderno + sodio)
-    const vec3 LightPollutionLow  = vec3(0.018, 0.014, 0.010);
-    const vec3 LightPollutionHigh = vec3(0.14, 0.09, 0.045);
+    // Colores reales de contaminación lumínica (sodio + LED urbano)
+    const vec3 LightPollutionLow  = vec3(0.025, 0.018, 0.010);
+    const vec3 LightPollutionHigh = vec3(0.18, 0.11, 0.055);
 
     void main() {
         vec3 viewDir = normalize(vWorldPosition);
@@ -40,128 +39,118 @@ const SKY_FRAGMENT_SHADER = `
         vec3 moonDir = normalize(uMoonPos);
 
         float cosTheta    = dot(viewDir, sunDir);
-        float zenithAngle = viewDir.y;
+        float zenithAngle = max(0.0, viewDir.y);
+        float sunAlt      = sunDir.y;
 
-        // Rayleigh + Mie (cielo diurno)
-        float rPhase      = 0.75 * (1.0 + cosTheta * cosTheta);
-        vec3  rayleighColor = EarthBlue * rPhase;
-        float mPhase      = (1.0 - 0.49) / (pow(1.0 + 0.49 - 1.4 * cosTheta, 1.5) * 12.566);
-        vec3  mieColor    = vec3(1.0, 0.95, 0.8) * mPhase * 0.15;
+        // Masa de aire aproximada (Kasten-Young simplificada)
+        float airmass = 1.0 / max(0.08, zenithAngle + 0.035);
+        float horizonT = clamp(1.0 - exp(-max(0.0, airmass - 1.0) * 0.22), 0.0, 1.0);
 
-        float sunAltitude = sunDir.y;
-        float dayFactor   = smoothstep(-0.25, 0.15, sunAltitude);
+        // ── Scattering Rayleigh + Mie diurno ────────────────────────────────
+        float rPhase = 0.75 * (1.0 + cosTheta * cosTheta);
+        vec3 rayleigh = mix(ZenithBlue, HorizonBlue, horizonT) * (0.65 + 0.35 * rPhase);
 
-        // ── Contaminación lumínica nocturna (Bortle) ─────────────────────────
-        // t = 0 en cielo primigenio (Bortle 1-3), t = 1 en ciudad intensa (Bortle 9)
-        float pollutionT  = clamp((uBortle - 3.0) / 6.0, 0.0, 1.0);
-        vec3  pollutionColor = mix(LightPollutionLow, LightPollutionHigh, pollutionT);
+        // Henyey-Greenstein Mie (g = 0.76) para aureola solar
+        float g = 0.76;
+        float g2 = g * g;
+        float mPhase = (1.0 - g2) / max(0.001, pow(1.0 + g2 - 2.0 * g * cosTheta, 1.5) * 12.566);
+        float sunElevationBoost = smoothstep(-0.18, 0.35, sunAlt);
+        vec3 mie = vec3(1.0, 0.90, 0.72) * mPhase * (0.04 + 0.14 * horizonT) * sunElevationBoost;
 
-        // El glow se concentra en el horizonte (exp decay) pero a Bortle alto
-        // se extiende hasta el cénit: horizonSpread aumenta con la contaminación.
-        float horizonSpread = mix(8.0, 1.8, pollutionT);   // 8=concentrado, 1.8=difuso
-        float horizonGlow   = exp(-max(0.0, zenithAngle) * horizonSpread);
+        float dayFactor = smoothstep(-0.22, 0.18, sunAlt);
 
-        // Brillo base del cielo: en Bortle 8-9, incluso el cénit está iluminado
-        float skyFloor    = pollutionT * pollutionT * 0.035;
+        // ── Crepúsculo: banda de ozono (azul cobalto profundo) ──────────────
+        float twilightPeak = smoothstep(-0.30, -0.06, sunAlt) * (1.0 - smoothstep(-0.02, 0.16, sunAlt));
+        vec3 twilightBlue = OzoneTint * twilightPeak * (0.55 + 0.75 * (1.0 - zenithAngle));
 
-        vec3 nightSky = SpaceBlack
-                      + pollutionColor * (horizonGlow * pollutionT * 0.34 + skyFloor);
+        // ── Resplandor solar en el horizonte (amanecer / atardecer) ─────────
+        float sunGlowHorizon = pow(max(0.0, cosTheta), 5.0) * exp(-zenithAngle * 5.2);
+        vec3 sunsetGlow = vec3(1.05, 0.36, 0.10) * sunGlowHorizon * twilightPeak * 1.45;
+        vec3 horizonBand = vec3(0.75, 0.32, 0.16) * exp(-zenithAngle * 9.0) * twilightPeak * 0.42;
 
-        // Puesta de sol
-        vec3 sunsetColor = vec3(1.0, 0.35, 0.12)
-                         * pow(max(0.0, cosTheta), 8.0)
-                         * smoothstep(-0.35, 0.1, sunAltitude)
-                         * (1.0 - dayFactor);
+        // ── Cinturón de Venus y sombra de la Tierra (opuesto al Sol) ────────
+        float antiSolar = pow(max(0.0, -cosTheta), 2.5);
+        float beltPeak = smoothstep(-0.16, -0.02, sunAlt) * (1.0 - smoothstep(0.02, 0.14, sunAlt));
+        float beltHeight = smoothstep(0.04, 0.14, zenithAngle) * (1.0 - smoothstep(0.14, 0.32, zenithAngle));
+        float earthShadow = smoothstep(0.0, 0.12, 0.12 - zenithAngle);
+        vec3 venusBelt = vec3(0.42, 0.19, 0.28) * antiSolar * beltPeak * beltHeight * 0.55;
+        vec3 shadowBand = vec3(0.012, 0.022, 0.06) * antiSolar * beltPeak * earthShadow;
 
-        // Mezcla día/noche
-        vec3 dayColor   = mix(nightSky, rayleighColor + mieColor, dayFactor);
-        vec3 finalColor = mix(nightSky, dayColor, dayFactor);
-        finalColor += pollutionColor * pollutionT * (horizonGlow * 0.05 + skyFloor * 0.35) * (1.0 - dayFactor * 0.65);
-        finalColor += sunsetColor;
+        // ── Contaminación lumínica nocturna (escala Bortle) ─────────────────
+        float pollutionT = clamp((uBortle - 2.0) / 7.0, 0.0, 1.0);
+        vec3 pollutionColor = mix(LightPollutionLow, LightPollutionHigh, pollutionT);
+        float horizonSpread = mix(7.5, 1.5, pollutionT);
+        float horizonGlow = exp(-zenithAngle * horizonSpread);
+        float skyFloor = pollutionT * pollutionT * 0.045;
+        vec3 lightPollution = pollutionColor * (horizonGlow * pollutionT * 0.55 + skyFloor);
 
-        // Resplandor lunar atmosférico: depende de fase, altura real y
-        // separación angular respecto a la Luna. No dibuja una Luna falsa.
-        float moonSeparation = max(0.0, dot(viewDir, moonDir));
-        float moonAureole = pow(moonSeparation, 42.0) * 0.12
-                         + pow(moonSeparation, 260.0) * 0.22;
-        finalColor += vec3(0.62, 0.72, 0.92) * moonAureole * uMoonGlow * (1.0 - dayFactor);
+        // ── Resplandor lunar atmosférico ────────────────────────────────────
+        float moonSep = max(0.0, dot(viewDir, moonDir));
+        float moonAureole = pow(moonSep, 36.0) * 0.10
+                          + pow(moonSep, 220.0) * 0.22
+                          + exp(-zenithAngle * 4.5) * 0.035;
+        vec3 moonScatter = vec3(0.58, 0.69, 0.92) * moonAureole * uMoonGlow;
 
-        // Transición hiper-suave en el horizonte (Simulación Rayleigh real)
-        // Para evitar el "corte de cuchillo" con el suelo negro, la opacidad
-        // debe caer a casi 0 justo en la línea del horizonte (y=0).
-        float horizonFade = smoothstep(-0.02, 0.25, zenithAngle);
+        // Composición final en espacio lineal (sin doble tone mapping)
+        vec3 nightSky = SpaceBlack + lightPollution * (1.0 - dayFactor * 0.85) + moonScatter * (1.0 - dayFactor);
+        vec3 daySky = rayleigh + mie;
+        vec3 finalColor = mix(nightSky, daySky, dayFactor)
+                        + twilightBlue
+                        + sunsetGlow
+                        + horizonBand
+                        + venusBelt
+                        - shadowBand * (1.0 - dayFactor);
+        finalColor = max(finalColor, vec3(0.0));
+
+        if (uNightMode) {
+            float lum = dot(finalColor, vec3(0.299, 0.587, 0.114));
+            finalColor = vec3(lum * 0.65, 0.0, 0.0);
+        }
+
+        // Transición suave justo en el horizonte (mantiene el brillo real cerca de 0°)
+        float horizonFade = smoothstep(-0.04, 0.025, viewDir.y);
         float alpha = clamp(uSuppression * horizonFade, 0.0, 1.0);
-
-        // Tonemapping suave
-        finalColor = 1.0 - exp(-2.2 * finalColor);
 
         gl_FragColor = vec4(finalColor, alpha);
     }
 `;
 
-// Module-scope observer — avoids allocating a new Astronomy.Observer every frame.
-// Same pattern as SunLight in SkyCanvas.tsx.
-const _atmoObserver = new Astronomy.Observer(0, 0, 0);
-let _lastAtmoMs = 0;
-const _lastSunAltAz = { alt: 0, az: 0 };
-
 export default function AtmosphericSky() {
     const meshRef = useRef<THREE.Mesh>(null);
     const camFov = useAppStore((s) => s.camFov);
     const viewMode = useAppStore((s) => s.viewMode);
+    const nightMode = useAppStore((s) => s.settings.nightMode);
     const pointerDownRef = useRef<{ x: number; y: number } | null>(null);
     const setSelectedObject = useAppStore((s) => s.setSelectedObject);
     const setTargetedObject = useAppStore((s) => s.setTargetedObject);
     const sunPos = useMemo(() => new THREE.Vector3(100, 0, 0), []);
     const moonPos = useMemo(() => new THREE.Vector3(0, -1, 0), []);
 
-    // Stable uniforms object — mutate values in useFrame, never recreate
     const uniforms = useMemo(() => ({
         uSunPos: { value: sunPos },
         uMoonPos: { value: moonPos },
         uMoonGlow: { value: 0 },
-        uTime: { value: 0 },
         uBortle: { value: 4 },
-        uSuppression: { value: 1.0 }
+        uSuppression: { value: 1.0 },
+        uNightMode: { value: false },
     }), [moonPos, sunPos]);
 
     useFrame((state) => {
         if (!meshRef.current) return;
 
+        // Mantener contraste suave incluso al hacer zoom (sin apagar la atmósfera de golpe)
         const suppression = THREE.MathUtils.clamp(
-            THREE.MathUtils.mapLinear(camFov, 35, 10, 1.0, 0.0),
-            0.0, 1.0
+            THREE.MathUtils.mapLinear(camFov, 45, 5, 1.0, 0.25),
+            0.25, 1.0
         );
         // eslint-disable-next-line react-hooks/immutability
         uniforms.uSuppression.value = suppression;
+        uniforms.uBortle.value = useAppStore.getState().settings.bortleScale;
+        uniforms.uNightMode.value = nightMode;
 
-        const { time, observer, settings } = useAppStore.getState();
-        uniforms.uBortle.value = settings.bortleScale;
-
-        // Throttle: recalculate solar position at most 1×/second to avoid
-        // 60 Astronomy.Observer allocations per second (GC pressure on low-end).
-        const now = Date.now();
-        if (now - _lastAtmoMs >= 1000) {
-            try {
-                _atmoObserver.latitude  = observer.lat;
-                _atmoObserver.longitude = observer.lon;
-                const eq  = Astronomy.Equator(Astronomy.Body.Sun, time, _atmoObserver, true, true);
-                const hor = Astronomy.Horizon(time, _atmoObserver, eq.ra, eq.dec, 'normal');
-                _lastSunAltAz.alt = hor.altitude;
-                _lastSunAltAz.az  = hor.azimuth;
-
-                const moonEq = Astronomy.Equator(Astronomy.Body.Moon, time, _atmoObserver, true, true);
-                const moonHor = Astronomy.Horizon(time, _atmoObserver, moonEq.ra, moonEq.dec, 'normal');
-                const moonIllumination = Astronomy.Illumination(Astronomy.Body.Moon, time).phase_fraction;
-                moonHorRef.alt = moonHor.altitude;
-                moonHorRef.az = moonHor.azimuth;
-                moonHorRef.illuminatedFraction = moonIllumination;
-                _lastAtmoMs = now;
-            } catch { /* keep previous position on error */ }
-        }
-
-        const el = THREE.MathUtils.degToRad(_lastSunAltAz.alt);
-        const az = THREE.MathUtils.degToRad(_lastSunAltAz.az);
+        // Reutiliza sunHorRef y moonHorRef actualizados 1x/s por SunLight en SkyCanvas
+        const el = THREE.MathUtils.degToRad(sunHorRef.alt);
+        const az = THREE.MathUtils.degToRad(sunHorRef.az);
         uniforms.uSunPos.value.set(
             Math.cos(el) * Math.sin(az),
             Math.sin(el),
@@ -177,9 +166,6 @@ export default function AtmosphericSky() {
         );
         uniforms.uMoonGlow.value = lunarSkyGlow(moonHorRef.alt, moonHorRef.illuminatedFraction);
 
-        // These must stay every frame — uTime drives shader animation,
-        // position.copy keeps the sky dome centered on the camera.
-        uniforms.uTime.value = state.clock.getElapsedTime();
         meshRef.current.position.copy(state.camera.position);
     });
 
@@ -201,9 +187,7 @@ export default function AtmosphericSky() {
                 setTargetedObject(null);
             }}
         >
-            {/* 32×32 = 1.056 vértices vs 64×64 = 4.096. The sky is a smooth color
-                gradient — no banding visible at this tessellation. */}
-            <sphereGeometry args={[115, 32, 32]} />
+            <sphereGeometry args={[115, 64, 48]} />
             <shaderMaterial
                 vertexShader={SKY_VERTEX_SHADER}
                 fragmentShader={SKY_FRAGMENT_SHADER}

@@ -98,15 +98,15 @@ export default function Onboarding() {
                     <button
                         onClick={finish}
                         aria-label="Saltar introducción"
-                        className="absolute top-4 right-4 z-20 w-8 h-8 flex items-center justify-center rounded-full text-white/30 hover:text-white/70 hover:bg-white/5 transition-colors cursor-pointer"
+                        className="absolute top-4 right-4 z-20 w-8 h-8 flex items-center justify-center rounded-full text-white/40 hover:text-white/80 hover:bg-white/10 transition-colors cursor-pointer"
                     >
                         <X className="w-4 h-4" />
                     </button>
 
                     {/* Content */}
                     <div className="relative z-10 p-8 pt-10">
-                        {/* Step indicators */}
-                        <div className="flex gap-1.5 mb-8" role="tablist" aria-label="Pasos de introducción">
+                        {/* Step indicators — pr-10 evita solape con el botón de cierre */}
+                        <div className="flex gap-1.5 mb-8 pr-10" role="tablist" aria-label="Pasos de introducción">
                             {STEPS.map((_, i) => (
                                 <button
                                     key={i}

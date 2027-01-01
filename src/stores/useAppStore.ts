@@ -223,8 +223,8 @@ export const useAppStore = create<AppState>()(
                 const newMin  = Math.floor(time.getTime() / 60000);
                 const timeMinute = prevMin === newMin ? state.timeMinute : new Date(newMin * 60000);
                 const marker = state.targetedObject;
-                // La marca de un paso se refiere al segundo exacto de la simulación.
-                if (marker?.kind === 'planet' && marker.symbol === '🛰' && state.time.getTime() !== time.getTime()) {
+                // Conservar el seguimiento de satélite durante ticks en vivo; solo soltar ante saltos > 30 s
+                if (marker?.kind === 'planet' && marker.symbol === '🛰' && Math.abs(state.time.getTime() - time.getTime()) > 30_000) {
                     return { time, timeMinute, targetedObject: null, centerOnce: false };
                 }
                 return { time, timeMinute };

@@ -22,6 +22,14 @@ const PIN_MS = 8000;
 const VISIBILITY_THROTTLE_MS = 180;
 const CONSTELLATION_SYMBOL = '\u2726';
 
+// Vectores scratch a nivel de módulo — cero asignaciones en useFrame
+const _clCamWorldDir = new THREE.Vector3();
+const _clGroupQuat = new THREE.Quaternion();
+const _clGroupQuatInv = new THREE.Quaternion();
+const _clLocalLookDir = new THREE.Vector3();
+const _clVecNorm = new THREE.Vector3();
+const _clWorldDir = new THREE.Vector3();
+
 function clamp01(v: number) {
     return Math.max(0, Math.min(1, v));
 }
@@ -98,21 +106,24 @@ export default function ConstellationLabels() {
             }
         }
 
-        // 1. Camera direction in World Space
-        const camWorldDir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+        // 1. Camera direction in World Space (vectores scratch reutilizables — cero GC/frame)
+        _clCamWorldDir.set(0, 0, -1).applyQuaternion(camera.quaternion);
 
         // 2. Transform that direction to Local Space of the celestial group
-        // This is critical because the group rotates with the sky!
-        const groupQuat = groupRef.current ? groupRef.current.getWorldQuaternion(new THREE.Quaternion()) : new THREE.Quaternion();
-        const localLookDir = camWorldDir.clone()
-            .applyQuaternion(groupQuat.clone().invert())
-            .normalize();
+        if (groupRef.current) {
+            groupRef.current.getWorldQuaternion(_clGroupQuat);
+        } else {
+            _clGroupQuat.identity();
+        }
+        _clGroupQuatInv.copy(_clGroupQuat).invert();
+        _clLocalLookDir.copy(_clCamWorldDir).applyQuaternion(_clGroupQuatInv).normalize();
 
         let bestName: string | null = null;
         let bestDot = 0.86; 
 
         labels.forEach(({ name, vector }) => {
-            const dot = localLookDir.dot(vector.clone().normalize());
+            _clVecNorm.copy(vector).normalize();
+            const dot = _clLocalLookDir.dot(_clVecNorm);
             if (dot > bestDot) {
                 bestDot = dot;
                 bestName = name;
@@ -127,11 +138,12 @@ export default function ConstellationLabels() {
         const nextVisible = new Set<string>();
 
         const sortedLabels = labels
-            .map((l) => ({ ...l, dot: localLookDir.dot(l.vector.clone().normalize()) }))
+            .map((l) => {
+                _clVecNorm.copy(l.vector).normalize();
+                return { ...l, dot: _clLocalLookDir.dot(_clVecNorm) };
+            })
             .sort((a, b) => b.dot - a.dot);
 
-        // ALWAYS show at least the top N closest to center to allow interaction
-        // If FOV is very narrow, we show fewer to avoid clutter.
         const maxToShow = camFov < 30 ? 3 : (camFov < 60 ? 6 : 10);
         
         sortedLabels.slice(0, maxToShow).forEach(l => {
@@ -148,9 +160,9 @@ export default function ConstellationLabels() {
         // Los elementos Html no participan en el depth buffer de Three.js.
         // Se ocultan si su centro queda detrás del perfil DEM.
         labels.forEach(({ name, vector }) => {
-            const worldDirection = vector.clone().applyQuaternion(groupQuat).normalize();
-            const altitude = THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(worldDirection.y, -1, 1)));
-            const azimuth = (THREE.MathUtils.radToDeg(Math.atan2(worldDirection.x, -worldDirection.z)) + 360) % 360;
+            _clWorldDir.copy(vector).applyQuaternion(_clGroupQuat).normalize();
+            const altitude = THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(_clWorldDir.y, -1, 1)));
+            const azimuth = (THREE.MathUtils.radToDeg(Math.atan2(_clWorldDir.x, -_clWorldDir.z)) + 360) % 360;
             if (altitude <= horizonAltitudeAtAzimuth(terrainHorizonRef.current, azimuth)) nextVisible.delete(name);
         });
 
@@ -180,7 +192,8 @@ export default function ConstellationLabels() {
             {labels.map(({ name, label, pos, vector }) => {
                 const isFocused = name === focusedConstellation;
                 const isSelected = selectedObject?.name === name;
-                const isVisible = isFocused || isSelected || visibleRef.current.has(name);
+                // Respeta siempre el culling DEM calculado en useFrame (no dibuja etiquetas bajo el horizonte)
+                const isVisible = visibleRef.current.has(name);
                 
                 if (!isVisible) return null;
 
@@ -266,7 +279,6 @@ export default function ConstellationLabels() {
                                     textShadow: nightMode 
                                         ? '0 0 8px rgba(0,0,0,1), 0 0 4px rgba(0,0,0,0.9)' 
                                         : '0 0 12px rgba(0,0,0,1), 0 0 5px rgba(0,0,0,0.9), 0 0 2px rgba(0,0,0,1)',
-                                    transform: name === 'Perseus' ? 'translateY(60px)' : (name === 'Orion' ? 'translateY(80px)' : 'none')
                                 }}
                             >
                                 {label}

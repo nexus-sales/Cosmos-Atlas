@@ -30,20 +30,24 @@ export interface CometLiveData {
     M1: number | null;   // Absolute magnitude H
 }
 
-const SBDB_URL =
-    'https://ssd-api.jpl.nasa.gov/sbdb_query.api' +
-    '?fields=pdes,full_name,e,q,i,om,w,tp,per,M1' +
-    '&sb-kind=c' +           // comets only
-    '&limit=60' +            // wider net to filter post-process
-    '&sort=-tp' +            // most recent perihelion first -- current API syntax is a
-                             // single "sort=-field" param (minus prefix = descending);
-                             // the old "sort=tp&dir=desc" 400'd because `dir` was never a
-                             // real parameter. Without this, the default order is
-                             // alphabetical by pdes (1P, 2P, 3D...), so `limit=60` would
-                             // always return the same low-numbered periodic comets and
-                             // never anything with a "C/" designation or a high number --
-                             // exactly the ones actually relevant right now.
-    '&full-prec=true';       // valid boolean param, confirmed against the live API
+/** Construye URL de JPL SBDB filtrando directamente en el servidor por ventana de perihelio ±3 años. */
+function buildSbdbUrl(nowJD: number): string {
+    const windowDays = 3 * 365.25;
+    const minTp = (nowJD - windowDays).toFixed(1);
+    const maxTp = (nowJD + windowDays).toFixed(1);
+    const sbCdata = JSON.stringify({
+        AND: [`tp|RG|${minTp}|${maxTp}`],
+    });
+    const params = new URLSearchParams({
+        fields: 'pdes,full_name,e,q,i,om,w,tp,per,M1',
+        'sb-kind': 'c',
+        'sb-cdata': sbCdata,
+        limit: '80',
+        sort: 'M1',
+        'full-prec': 'true',
+    });
+    return `https://ssd-api.jpl.nasa.gov/sbdb_query.api?${params.toString()}`;
+}
 
 // Simple in-process cache: TTL 24 hours
 let _cache: { ts: number; data: CometLiveData[] } | null = null;
@@ -114,7 +118,8 @@ export async function GET(request: Request) {
         const controller = new AbortController();
         timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT);
 
-        const res = await fetch(SBDB_URL, { signal: controller.signal });
+        const nowJD = Date.now() / 86_400_000 + 2440587.5;
+        const res = await fetch(buildSbdbUrl(nowJD), { signal: controller.signal });
 
         if (!res.ok) throw new Error(`SBDB HTTP ${res.status}`);
 

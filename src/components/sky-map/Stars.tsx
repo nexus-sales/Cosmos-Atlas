@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
@@ -13,100 +13,9 @@ import { starDayDimming } from '@/lib/astronomy/skyBrightness';
 import { GUIDE_POINT_PATTERN } from '@/lib/astronomy/starIdentification';
 import { sightLine } from '@/lib/astronomy/horizonProfile';
 import { useTerrain } from '@/hooks/useTerrain';
-
-const starVertexShader = `
-  attribute float size;
-  attribute vec3 color;
-  attribute float varAmp;
-  attribute float varPer;
-  attribute float varPha;
-  attribute float distanceFactor;
-  varying vec3 vColor;
-  varying float vOpacity;
-  varying float vSize;
-  varying float vAirmass;
-  uniform float uTime;
-  uniform float uTimeSec;
-
-  void main() {
-    vColor = color;
-    vSize = size;
-
-    vec4 worldPosition = modelMatrix * vec4(position, 1.0);
-    float altitude = worldPosition.y / length(worldPosition.xyz);
-    float airmass = 1.0 / max(0.08, altitude);
-
-    float varFactor = 1.0;
-    if (varAmp > 0.0 && varPer > 0.0) {
-      float phase = 6.2832 * uTimeSec / varPer + varPha;
-      varFactor = 1.0 - varAmp * 0.4 * (1.0 - sin(phase));
-    }
-
-    float depthFactor = 1.0 - distanceFactor * 0.2;
-
-    float twinkleSpeed = 2.0 + airmass * 0.3;
-    float twinkleAmp = 0.15 + airmass * 0.1;
-    float noise = sin(uTime * twinkleSpeed + position.x * 50.0) * 0.6
-                + sin(uTime * twinkleSpeed * 0.7 + position.y * 50.0) * 0.4;
-    // Extinción atmosférica: las estrellas cerca del horizonte se atenúan
-    // exp(-k*(X-1)) con k=0.28 → ~1 mag a X=5 (h≈12°), ~2 mag a X=10 (h≈6°)
-    float extinction = exp(-0.28 * max(0.0, airmass - 1.0));
-    vOpacity = varFactor * depthFactor * ((1.0 - twinkleAmp) + twinkleAmp * noise) * extinction;
-    vAirmass = airmass;
-
-    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-    gl_PointSize = size * 1.5 * (vOpacity * 0.3 + 0.7) * (1000.0 / -mvPosition.z);
-    gl_Position = projectionMatrix * mvPosition;
-  }
-`;
-
-const starFragmentShader = `
-  varying vec3 vColor;
-  varying float vOpacity;
-  varying float vSize;
-  varying float vAirmass;
-  uniform bool uNightMode;
-  uniform float uDayDim;
-
-  void main() {
-    float r = distance(gl_PointCoord, vec2(0.5));
-    if (r > 0.5) discard;
-
-    vec3 baseColor = vColor;
-    if (uNightMode) {
-        float lum = dot(vColor, vec3(0.299, 0.587, 0.114));
-        baseColor = vec3(lum * 2.0, 0.0, 0.0);
-    }
-
-    float core = exp(-r * 8.0) * 2.0;
-    float halo = exp(-r * 15.0) * 0.4;
-
-    vec2 centered = gl_PointCoord - vec2(0.5);
-    float spikeX = exp(-abs(centered.x) * 60.0) * exp(-abs(centered.y) * 4.0);
-    float spikeY = exp(-abs(centered.y) * 60.0) * exp(-abs(centered.x) * 4.0);
-    float brightFactor = smoothstep(4.0, 9.0, vSize);
-    float spikes = (spikeX + spikeY) * 0.15 * brightFactor;
-
-    float finalAlpha = (core + halo + spikes) * vOpacity * uDayDim;
-    vec3 finalColor = mix(baseColor, vec3(1.0), core * 0.5);
-
-    gl_FragColor = vec4(finalColor, clamp(finalAlpha, 0.0, 1.0));
-  }
-`;
+import { STAR_FRAGMENT_SHADER, STAR_VERTEX_SHADER } from './starShader';
 
 const RADIUS = 98;
-
-// ── Umbral de raycasting adaptativo al FOV ───────────────────────────────────
-// A FOV ancho (cielo completo) usamos un umbral grande para facilitar el click.
-// A FOV estrecho (zoom) lo reducimos para evitar seleccionar la estrella equivocada.
-function getRaycastThreshold(fov: number): number {
-    const touchBoost = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0 ? 1.35 : 1;
-    // mapLinear: FOV 80° → threshold 4.0 | FOV 10° → threshold 0.8
-    return THREE.MathUtils.clamp(
-        THREE.MathUtils.mapLinear(fov, 80, 10, 4.0, 0.8),
-        0.8, 4.0
-    ) * touchBoost;
-}
 
 function DynamicStarLabels({
     visibleStars,
@@ -141,8 +50,9 @@ function DynamicStarLabels({
         ctx.font = '500 11px system-ui, sans-serif';
         ctx.textAlign = 'center';
         ctx.fillStyle = nightMode ? '#ff5555' : '#e0e8ff';
-        ctx.shadowColor = '#000';
-        ctx.shadowBlur = 3;
+        ctx.strokeStyle = 'rgba(0,0,0,0.75)';
+        ctx.lineWidth = 2.5;
+        ctx.lineJoin = 'round';
         const fov = (camera as THREE.PerspectiveCamera).fov;
         const threshold = THREE.MathUtils.mapLinear(fov, 75, 20, 1.2, 5);
         const opacity = THREE.MathUtils.clamp((80 - fov) / 30, 0.1, 1);
@@ -153,8 +63,11 @@ function DynamicStarLabels({
             if (!above[i] || star.mag > threshold || GUIDE_POINT_PATTERN.test(star.name)) continue;
             projected.fromArray(starPositions[i]).applyMatrix4(matrix);
             if (Math.abs(projected.z) > 1 || Math.abs(projected.x) > 1 || Math.abs(projected.y) > 1) continue;
+            const lx = (1 + projected.x) * size.width / 2;
+            const ly = (1 - projected.y) * size.height / 2 + 17;
             ctx.globalAlpha = THREE.MathUtils.clamp((threshold - star.mag) / 1.5, 0, 1) * opacity;
-            ctx.fillText(star.name, (1 + projected.x) * size.width / 2, (1 - projected.y) * size.height / 2 + 17);
+            ctx.strokeText(star.name, lx, ly);
+            ctx.fillText(star.name, lx, ly);
         }
     });
 
@@ -176,7 +89,7 @@ export default function Stars() {
     const observer    = useAppStore(s => s.observer);
     const timeMinute  = useAppStore(s => s.timeMinute);
     const setTargetedObject = useAppStore(s => s.setTargetedObject);
-    const { raycaster } = useThree();
+    const { gl } = useThree();
 
     const { profile } = useTerrain();
 
@@ -194,12 +107,10 @@ export default function Stars() {
         const pos         = new Float32Array(filteredStars.length * 3);
         const col         = new Float32Array(filteredStars.length * 3);
         const sz          = new Float32Array(filteredStars.length);
-        const varAmpArr   = new Float32Array(filteredStars.length);
-        const varPerArr   = new Float32Array(filteredStars.length);
-        const varPhaArr   = new Float32Array(filteredStars.length);
         const distFactArr = new Float32Array(filteredStars.length);
         const positions3D: [number, number, number][] = [];
 
+        const tmpColor = new THREE.Color();
         filteredStars.forEach((star, i) => {
             const p = equatorialTo3D(star.ra, star.dec, RADIUS);
             pos[i * 3]     = p[0];
@@ -207,56 +118,63 @@ export default function Stars() {
             pos[i * 3 + 2] = p[2];
             positions3D.push(p);
 
-            const color = new THREE.Color(star.color || '#ffffff');
-            col[i * 3]     = color.r;
-            col[i * 3 + 1] = color.g;
-            col[i * 3 + 2] = color.b;
+            tmpColor.set(star.color || '#ffffff');
+            col[i * 3]     = tmpColor.r;
+            col[i * 3 + 1] = tmpColor.g;
+            col[i * 3 + 2] = tmpColor.b;
 
             const refMag   = -1.5;
             const brightness = Math.pow(2.512, refMag - star.mag);
             const normB    = Math.min(1.0, brightness);
-            sz[i]          = 0.8 + Math.pow(normB, 0.4) * 7.0;
+            sz[i]          = 0.9 + Math.pow(normB, 0.38) * 7.2;
             distFactArr[i] = Math.min(1.0, Math.max(0.0, (star.mag + 1.5) / 7.5));
         });
 
         const geom = new THREE.BufferGeometry();
-        geom.setAttribute('position',      new THREE.BufferAttribute(pos,         3));
-        geom.setAttribute('color',         new THREE.BufferAttribute(col,         3));
-        geom.setAttribute('size',          new THREE.BufferAttribute(sz,          1));
-        geom.setAttribute('varAmp',        new THREE.BufferAttribute(varAmpArr,   1));
-        geom.setAttribute('varPer',        new THREE.BufferAttribute(varPerArr,   1));
-        geom.setAttribute('varPha',        new THREE.BufferAttribute(varPhaArr,   1));
+        geom.setAttribute('position',       new THREE.BufferAttribute(pos,         3));
+        geom.setAttribute('color',          new THREE.BufferAttribute(col,         3));
+        geom.setAttribute('size',           new THREE.BufferAttribute(sz,          1));
         geom.setAttribute('distanceFactor', new THREE.BufferAttribute(distFactArr, 1));
 
         const mat = new THREE.ShaderMaterial({
-            vertexShader:   starVertexShader,
-            fragmentShader: starFragmentShader,
+            vertexShader:   STAR_VERTEX_SHADER,
+            fragmentShader: STAR_FRAGMENT_SHADER,
             uniforms: {
-                uTime:      { value: 0 },
-                uTimeSec:   { value: 0 },
-                uNightMode: { value: false },
-                uDayDim:    { value: 1 },
+                uTime:          { value: 0 },
+                uPixelRatio:    { value: 1 },
+                uTwinkleScale:  { value: 1 },
+                uFovScale:      { value: 1 },
+                uNightMode:     { value: false },
+                uDayDim:        { value: 1 },
+                uHdrBoost:      { value: 1.35 },
+                uSpikeStrength: { value: 0.14 },
             },
             transparent: true,
             depthWrite:  false,
+            blending:    THREE.AdditiveBlending,
         });
 
         return [geom, mat, filteredStars, positions3D];
     }, [limitingMag]);
 
-    useFrame((state) => {
-        const mat     = material as THREE.ShaderMaterial;
-        const elapsed = state.clock.elapsedTime;
-        // eslint-disable-next-line react-hooks/immutability
-        mat.uniforms.uTime.value      = elapsed;
-        mat.uniforms.uTimeSec.value   = elapsed;
-        mat.uniforms.uNightMode.value = nightMode;
-        // Las estrellas con nombre son las más brillantes: conservan más presencia de día.
-        mat.uniforms.uDayDim.value    = starDayDimming(sunHorRef.alt, 0.45);
+    useEffect(() => {
+        return () => {
+            geometry.dispose();
+            material.dispose();
+        };
+    }, [geometry, material]);
 
-        // Actualizar umbral de raycasting según FOV actual
+    useFrame((state) => {
+        const mat = material as THREE.ShaderMaterial;
+        const telescopeMode = useAppStore.getState().settings.telescopeMode;
         // eslint-disable-next-line react-hooks/immutability
-        raycaster.params.Points = { threshold: getRaycastThreshold(camFov) };
+        mat.uniforms.uTime.value          = state.clock.elapsedTime;
+        mat.uniforms.uPixelRatio.value    = Math.min(2, gl.getPixelRatio());
+        mat.uniforms.uTwinkleScale.value  = THREE.MathUtils.clamp(THREE.MathUtils.mapLinear(camFov, 15, 65, 0.25, 1.0), 0.25, 1.0);
+        mat.uniforms.uFovScale.value      = THREE.MathUtils.clamp(THREE.MathUtils.mapLinear(camFov, 90, 8, 0.92, 1.25), 0.92, 1.25);
+        mat.uniforms.uNightMode.value     = nightMode;
+        mat.uniforms.uDayDim.value        = starDayDimming(sunHorRef.alt, 0.45);
+        mat.uniforms.uSpikeStrength.value = telescopeMode ? 0.22 : 0.08;
     });
 
     const above = useMemo(() => visibleStars.map(star => {

@@ -46,6 +46,11 @@ export default function MiniCompass() {
         let rafId: number;
 
         const tick = () => {
+            // Saltar trabajo mientras la mini-brújula esté oculta (escritorio)
+            if (degLabelRef.current && degLabelRef.current.offsetParent === null) {
+                rafId = requestAnimationFrame(tick);
+                return;
+            }
             const usingGyro = followOrientationRef.current && deviceOrientationRef.active;
             let az: number;
 
@@ -120,8 +125,8 @@ export default function MiniCompass() {
             <button
                 type="button"
                 onClick={() => setOpen((value) => !value)}
-                title="Brujula"
-                aria-label="Abrir brujula"
+                title="Brújula"
+                aria-label="Abrir brújula"
                 {...{ 'aria-expanded': open }}
                 className={cn(
                     'relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border bg-white/[0.04] transition-colors md:h-11 md:w-11',

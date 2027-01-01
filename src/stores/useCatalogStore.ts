@@ -60,9 +60,14 @@ function mapDSO(row: any): DSO {
 function mapShower(row: any): MeteorShower {
   const now      = new Date()
   const year     = now.getFullYear()
-  const start    = new Date(`${year}-${(row.date_start as string).slice(5)}`)
-  const end      = new Date(`${year}-${(row.date_end as string).slice(5)}`)
-  const active   = now >= start && now <= end
+  const startMD  = (row.date_start as string).slice(5)
+  const endMD    = (row.date_end as string).slice(5)
+  const start    = new Date(`${year}-${startMD}`)
+  const end      = new Date(`${year}-${endMD}`)
+  // Soporta lluvias que cruzan Año Nuevo (p. ej. Cuadrántidas: dic → ene)
+  const active   = start <= end
+    ? now >= start && now <= end
+    : now >= start || now <= end
 
   return {
     id:            row.id,

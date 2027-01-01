@@ -1,63 +1,53 @@
 'use client';
 
+import { useMemo } from 'react';
 import { useAppStore } from '@/stores/useAppStore';
 import {
     Bloom,
     ChromaticAberration,
     EffectComposer,
+    ToneMapping,
     Vignette,
 } from '@react-three/postprocessing';
+import { ToneMappingMode } from 'postprocessing';
 import * as THREE from 'three';
 
 /**
- * TelescopeEffect: Aplica filtros visuales mínimos para mejorar la fidelidad.
+ * TelescopeEffect: Post-procesado HDR calibrado para estrellas/planetas brillantes
+ * y óptica sutil de ocular cuando telescopeMode está activo.
  */
 export default function TelescopeEffect() {
     const telescopeMode = useAppStore((s) => s.settings.telescopeMode);
     const viewMode = useAppStore((s) => s.viewMode);
     const deviceQuality = useAppStore((s) => s.deviceQuality);
+    const caOffset = useMemo(() => new THREE.Vector2(0.0003, 0.0003), []);
 
-    // Skip expensive postprocessing entirely on low-end devices
-    if (deviceQuality === 'low') return null;
-
-    if (viewMode === 'camera') {
-        return (
-            <EffectComposer enableNormalPass={false}>
-                <Bloom
-                    intensity={0.3} 
-                    luminanceThreshold={0.8}
-                    mipmapBlur
-                    radius={0.2}
-                />
-            </EffectComposer>
-        );
-    }
+    // Omitir post-procesado pesado en gama baja o sobre vídeo AR en directo
+    if (deviceQuality === 'low' || viewMode === 'camera') return null;
 
     return (
-        <EffectComposer enableNormalPass={false}>
-            {/* Bloom calibrado: solo objetos muy brillantes (Sol, Venus, Sirio).
-                threshold alto evita el efecto "filtro Instagram" en estrellas tenues. */}
+        <EffectComposer
+            enableNormalPass={false}
+            multisampling={deviceQuality === 'high' ? 4 : 0}
+        >
+            {/* Bloom HDR calibrado: se activa sobre estrellas brillantes, planetas y Sol */}
             <Bloom
-                intensity={0.15}
-                luminanceThreshold={0.85}
+                intensity={0.28}
+                luminanceThreshold={0.95}
                 mipmapBlur
-                radius={0.1}
+                radius={0.45}
             />
             {telescopeMode ? (
-                <>
-                    <ChromaticAberration
-                        offset={new THREE.Vector2(0.0003, 0.0003)}
-                    />
-                    {/* Viñeta reducida: un telescopio real tiene viñetado suave, no al 80% */}
-                    <Vignette
-                        eskil={false}
-                        offset={0.15}
-                        darkness={0.4}
-                    />
-                </>
+                <ChromaticAberration offset={caOffset} />
             ) : (
                 <></>
             )}
+            {telescopeMode ? (
+                <Vignette eskil={false} offset={0.2} darkness={0.42} />
+            ) : (
+                <></>
+            )}
+            <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
         </EffectComposer>
     );
 }

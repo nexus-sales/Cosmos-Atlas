@@ -164,19 +164,6 @@ body {
   }
 }
 
-@keyframes glitch {
-  0% { transform: translate(0); }
-  20% { transform: translate(-2px, 2px); }
-  40% { transform: translate(-2px, -2px); }
-  60% { transform: translate(2px, 2px); }
-  80% { transform: translate(2px, -2px); }
-  100% { transform: translate(0); }
-}
-
-.animate-glitch {
-  animation: glitch 0.3s infinite linear alternate-reverse;
-}
-
 .animate-twinkle {
   animation: twinkle 3s infinite ease-in-out;
 }
@@ -188,13 +175,9 @@ body {
 /* Night Mode (Deep Red Preservation) */
 .night-mode-active {
   /* Rojo profundo astronómico: preserva pigmentos de la retina */
-  filter: grayscale(1) sepia(100%) hue-rotate(-15deg) saturate(1000%) brightness(0.6) contrast(1.2) !important;
+  filter: grayscale(1) sepia(100%) hue-rotate(-15deg) saturate(1000%) brightness(0.62) contrast(1.18) !important;
   background-color: #050000 !important;
-  transition: filter 0.8s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.night-mode-active canvas {
-  filter: brightness(0.7) contrast(1.1);
+  transition: filter 0.6s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .text-shadow-soft {

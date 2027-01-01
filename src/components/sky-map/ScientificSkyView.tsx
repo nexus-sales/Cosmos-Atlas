@@ -92,7 +92,7 @@ export default function ScientificSkyView({ onClose }: { onClose: () => void }) 
                 ]);
                 if (cancelled) return;
                 viewRef.current = api.aladin(`#${containerId}`, {
-                    survey: 'P/2MASS/color', target: initialTarget, fov: initialFov,
+                    survey: surveyId, target: initialTarget, fov: initialFov,
                     projection: selectedObject ? 'SIN' : 'AIT', cooFrame: selectedObject ? 'ICRS' : 'galactic', showCooGrid: true,
                     showCooGridControl: true, showSimbadPointerControl: true,
                     showLayersControl: true, showGotoControl: true,
@@ -133,6 +133,14 @@ export default function ScientificSkyView({ onClose }: { onClose: () => void }) 
         viewRef.current.gotoRaDec(selectedObject.ra, selectedObject.dec);
         viewRef.current.setFoV(initialFov);
     }, [status, initialFov, selectedObject]);
+
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') onClose();
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [onClose]);
 
     return (
         <div className="fixed inset-0 z-[100] flex flex-col bg-[#020610]" role="dialog" aria-modal="true" aria-label="Explorador científico HiPS">

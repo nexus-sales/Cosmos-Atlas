@@ -1,7 +1,7 @@
 'use client';
 
 import { Html } from '@react-three/drei';
-import { useMemo, useRef, useCallback } from 'react';
+import { useEffect, useMemo, useRef, useCallback } from 'react';
 import type { CSSProperties } from 'react';
 import * as THREE from 'three';
 import type { ThreeEvent } from '@react-three/fiber';
@@ -177,12 +177,15 @@ function makeProceduralTexture(key: string): THREE.CanvasTexture {
     }
 
     const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
     tex.needsUpdate = true;
     return tex;
 }
 
 function usePlanetTexture(key: string): THREE.CanvasTexture {
-    return useMemo(() => makeProceduralTexture(key), [key]);
+    const tex = useMemo(() => makeProceduralTexture(key), [key]);
+    useEffect(() => () => { tex.dispose(); }, [tex]);
+    return tex;
 }
 
 function makeGlowTexture(): THREE.CanvasTexture {
@@ -213,7 +216,9 @@ function makeGlowTexture(): THREE.CanvasTexture {
 }
 
 function useGlowTexture(): THREE.CanvasTexture {
-    return useMemo(() => makeGlowTexture(), []);
+    const tex = useMemo(() => makeGlowTexture(), []);
+    useEffect(() => () => { tex.dispose(); }, [tex]);
+    return tex;
 }
 
 // Textura radial de los anillos de Saturno: B ring brillante, división de Cassini
@@ -264,12 +269,15 @@ function makeSaturnRingTexture(): THREE.CanvasTexture {
 
     ctx.putImageData(img, 0, 0);
     const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
     tex.needsUpdate = true;
     return tex;
 }
 
 function useSaturnRingTexture(): THREE.CanvasTexture {
-    return useMemo(() => makeSaturnRingTexture(), []);
+    const tex = useMemo(() => makeSaturnRingTexture(), []);
+    useEffect(() => () => { tex.dispose(); }, [tex]);
+    return tex;
 }
 
 // Radios físicos ecuatoriales en km — para calcular tamaño angular real
@@ -299,7 +307,8 @@ function computePlanetBaseScale(distAU: number, textureKey: string): number {
 }
 
 function computePlanetScale(distAU: number, textureKey: string, camFov: number): number {
-    const zoomBoost = THREE.MathUtils.clamp(THREE.MathUtils.mapLinear(camFov, 55, 8, 1.0, 8.0), 1.0, 8.0);
+    // Tope 3.2× para que a zoom máximo Saturno y sus anillos queden encuadrados completos
+    const zoomBoost = THREE.MathUtils.clamp(THREE.MathUtils.mapLinear(camFov, 55, 8, 1.0, 3.2), 1.0, 3.2);
     return computePlanetBaseScale(distAU, textureKey) * zoomBoost;
 }
 
@@ -333,18 +342,44 @@ const SUN_FRAGMENT_SHADER = `
     uniform sampler2D uMap;
     uniform float uTime;
     uniform float uOpacity;
+    uniform bool uNightMode;
+
+    float hash(vec2 p) {
+        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+    }
+
+    float noise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(
+            mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+            mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
+            f.y
+        );
+    }
+
     void main() {
-        vec3 color = texture2D(uMap, vUv).rgb;
+        vec2 flow = vUv + vec2(uTime * 0.008, -uTime * 0.003);
+        float gran = noise(flow * 28.0) * 0.6 + noise(flow * 62.0 - uTime * 0.04) * 0.4;
+        vec3 color = texture2D(uMap, vUv + vec2(gran - 0.5) * 0.008).rgb;
         vec3 viewDir = normalize(vViewPosition);
 
-        // Brillo solar más intenso en el centro (frente a cámara)
-        float rim = 1.0 - max(dot(vNormal, viewDir), 0.0);
-        float intensity = pow(rim, 3.0);
-        
-        vec3 glow = vec3(1.0, 0.7, 0.3) * intensity * 1.8;
-        vec3 sunBase = mix(color, vec3(1.0, 0.9, 0.7), 0.3);
-        
-        gl_FragColor = vec4(sunBase + glow, uOpacity);
+        float cosV = max(0.0, dot(normalize(vNormal), viewDir));
+        // Oscurecimiento al limbo solar físico (Eddington aprox)
+        float limb = 0.45 + 0.55 * pow(cosV, 0.42);
+        float rim = pow(1.0 - cosV, 2.6);
+
+        vec3 coreColor = mix(color, vec3(1.0, 0.94, 0.78), 0.35 + gran * 0.22) * limb * 1.45;
+        vec3 corona = vec3(1.0, 0.56, 0.16) * rim * 1.35;
+        vec3 finalColor = coreColor + corona;
+
+        if (uNightMode) {
+            float lum = dot(finalColor, vec3(0.299, 0.587, 0.114));
+            finalColor = vec3(lum * 0.95, 0.0, 0.0);
+        }
+
+        gl_FragColor = vec4(finalColor, uOpacity);
     }
 `;
 
@@ -374,31 +409,118 @@ const PLANET_FRAGMENT_SHADER = `
     varying vec3 vViewPosition;
     uniform sampler2D uMap;
     uniform vec3 uLightDirection;
+    uniform vec3 uAtmoColor;
+    uniform float uAtmoStrength;
     uniform float uOpacity;
+    uniform bool uNightMode;
     void main() {
         vec3 color = texture2D(uMap, vUv).rgb;
 
-        // Iluminación: ambos en world-space → correcto independientemente del ángulo de cámara
+        // Iluminación heliocéntrica: normal y luz en world-space
         vec3 normal = normalize(vNormalWorld);
         vec3 lightDir = normalize(uLightDirection);
         float dotNL = dot(normal, lightDir);
-        float light = smoothstep(-0.15, 0.25, dotNL);
+        float litMask = smoothstep(-0.08, 0.18, dotNL);
+        float diffuse = max(0.0, dotNL);
 
-        // Fresnel: view-space normal vs dirección de vista (correcto para borde atmosférico)
+        // Oscurecimiento al limbo suave
         vec3 viewDir = normalize(vViewPosition);
-        float fresnel = pow(1.0 - max(dot(normalize(vNormalView), viewDir), 0.0), 3.0);
-        vec3 atmosphericGlow = vec3(0.1, 0.3, 0.6) * fresnel * 0.5;
+        float cosV = max(0.0, dot(normalize(vNormalView), viewDir));
+        float limb = 0.72 + 0.28 * pow(cosV, 0.32);
 
-        float ambient = 0.06;
-        vec3 finalColor = color * (light + ambient) + atmosphericGlow;
+        // Halo atmosférico específico por planeta SOLO en el lado iluminado
+        float fresnel = pow(1.0 - cosV, 3.2);
+        vec3 atmosphericGlow = uAtmoColor * fresnel * uAtmoStrength * smoothstep(-0.18, 0.45, dotNL);
+
+        float ambient = 0.035;
+        vec3 finalColor = color * (ambient + diffuse * litMask * 1.15) * limb + atmosphericGlow;
+
+        if (uNightMode) {
+            float lum = dot(finalColor, vec3(0.299, 0.587, 0.114));
+            finalColor = vec3(lum * 1.15, 0.0, 0.0);
+        }
+
         gl_FragColor = vec4(finalColor, uOpacity);
     }
 `;
 
 /**
+ * Shader físico de los anillos de Saturno:
+ * - Muestrea radialmente (t = (r - inner) / (outer - inner)) para que la división
+ *   de Cassini y las bandas B/A/C/F se vean como anillos concéntricos nítidos.
+ * - Proyecta la sombra analítica de la esfera oblata de Saturno sobre los anillos.
+ */
+const SATURN_RING_VERTEX_SHADER = `
+    varying vec3 vLocalPos;
+    varying vec3 vWorldPos;
+    void main() {
+        vLocalPos = position;
+        vWorldPos = (modelMatrix * vec4(position, 1.0)).xyz;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+`;
+
+const SATURN_RING_FRAGMENT_SHADER = `
+    varying vec3 vLocalPos;
+    varying vec3 vWorldPos;
+    uniform sampler2D uMap;
+    uniform float uInnerR;
+    uniform float uOuterR;
+    uniform float uPlanetR;
+    uniform vec3 uLightLocal;
+    uniform float uOpacity;
+    uniform bool uNightMode;
+
+    void main() {
+        // En RingGeometry antes de rotateX(-PI/2) el anillo vive en XY local
+        float r = length(vLocalPos.xy);
+        float t = clamp((r - uInnerR) / max(0.0001, uOuterR - uInnerR), 0.0, 1.0);
+        vec4 tex = texture2D(uMap, vec2(t, 0.5));
+        if (tex.a < 0.01) discard;
+
+        // Posición en marco ecuatorial de Saturno (X,Y = plano anillo, Z = polo oblato)
+        vec3 p = vec3(vLocalPos.x, vLocalPos.y, vLocalPos.z / 0.902);
+        vec3 l = normalize(vec3(uLightLocal.x, uLightLocal.y, uLightLocal.z / 0.902));
+
+        // Intersección rayo→esfera hacia el Sol para proyectar la sombra de Saturno
+        float proj = dot(p, l);
+        float shadow = 1.0;
+        if (proj < 0.0) {
+            vec3 closest = p - proj * l;
+            float distSq = dot(closest, closest);
+            float rSq = uPlanetR * uPlanetR;
+            shadow = smoothstep(rSq * 0.94, rSq * 1.08, distSq);
+        }
+
+        // Pequeña división de Encke cerca de t = 0.81
+        float encke = 1.0 - 0.82 * exp(-pow((t - 0.81) / 0.008, 2.0));
+        float lit = 0.06 + 1.05 * shadow;
+        vec3 finalColor = tex.rgb * lit;
+
+        if (uNightMode) {
+            float lum = dot(finalColor, vec3(0.299, 0.587, 0.114));
+            finalColor = vec3(lum * 1.05, 0.0, 0.0);
+        }
+
+        gl_FragColor = vec4(finalColor, tex.a * encke * uOpacity);
+    }
+`;
+
+// Atmósfera física aproximada por planeta (sin halo falso en Mercurio)
+const PLANET_ATMOSPHERE: Record<string, { color: string; strength: number; oblateY: number }> = {
+    mercury: { color: '#000000', strength: 0.0,  oblateY: 1.0 },
+    venus:   { color: '#f4d9a6', strength: 0.42, oblateY: 1.0 },
+    mars:    { color: '#d98a5f', strength: 0.24, oblateY: 0.994 },
+    jupiter: { color: '#e6d3b3', strength: 0.22, oblateY: 0.935 },
+    saturn:  { color: '#ead8b0', strength: 0.20, oblateY: 0.902 },
+    uranus:  { color: '#9de0ea', strength: 0.36, oblateY: 0.977 },
+    neptune: { color: '#5b8cff', strength: 0.42, oblateY: 0.983 },
+};
+
+/**
  * Shader exclusivo de la Luna:
  * - Terminador nítido (sin atmósfera lunar)
- * - Earthshine en el lado oscuro (luz reflejada por la Tierra)
+ * - Earthshine dependiente de fase real (más intenso en Luna creciente)
  * - Oscurecimiento de limbo realista
  */
 const MOON_FRAGMENT_SHADER = `
@@ -408,7 +530,9 @@ const MOON_FRAGMENT_SHADER = `
     varying vec3 vViewPosition;
     uniform sampler2D uMap;
     uniform vec3 uLightDirection;
+    uniform float uEarthshine;
     uniform float uOpacity;
+    uniform bool uNightMode;
 
     void main() {
         vec3 albedo = texture2D(uMap, vUv).rgb;
@@ -417,23 +541,25 @@ const MOON_FRAGMENT_SHADER = `
         float dotNL = dot(normal, lightDir);
 
         // Terminador nítido — la Luna carece de atmósfera que lo suavice
-        float terminator = smoothstep(-0.022, 0.032, dotNL);
+        float terminator = smoothstep(-0.02, 0.03, dotNL);
 
-        // Oscurecimiento de limbo (polo físico de la Luna)
+        // Oscurecimiento de limbo
         vec3 viewDir = normalize(vViewPosition);
         float cosTheta = max(0.0, dot(normalize(vNormalView), viewDir));
-        float limbDarken = pow(cosTheta, 0.35);
+        float limbDarken = pow(cosTheta, 0.32);
 
-        // Lado iluminado: luz solar directa con oscurecimiento de limbo
         float sunLight = max(0.0, dotNL);
-        vec3 litSide = albedo * (0.06 + sunLight * 0.94) * (0.55 + 0.45 * limbDarken);
+        vec3 litSide = albedo * (0.04 + sunLight * 1.08) * (0.58 + 0.42 * limbDarken);
 
-        // Lado oscuro: earthshine — luz solar reflejada por la Tierra hacia la Luna
-        // Tono ligeramente azulado (la Tierra refleja más azul)
-        vec3 earthshine = albedo * vec3(0.36, 0.40, 0.50) * 0.032;
+        // Luz cenicienta real: proporcional a la parte NO iluminada (Tierra llena desde la Luna)
+        vec3 earthshine = albedo * vec3(0.36, 0.44, 0.58) * (0.008 + 0.048 * uEarthshine);
 
-        // Mezcla a través del terminador
         vec3 finalColor = mix(earthshine, litSide, terminator);
+
+        if (uNightMode) {
+            float lum = dot(finalColor, vec3(0.299, 0.587, 0.114));
+            finalColor = vec3(lum * 1.05, 0.0, 0.0);
+        }
 
         gl_FragColor = vec4(finalColor, uOpacity);
     }
@@ -467,13 +593,15 @@ function SunMesh({ pos, onSelect }: { pos: [number, number, number]; onSelect: (
     const uniforms = useMemo(() => ({
         uMap: { value: null as THREE.Texture | null },
         uTime: { value: 0 },
-        uOpacity: { value: 0 }
+        uOpacity: { value: 0 },
+        uNightMode: { value: false },
     }), []);
 
     useFrame((state) => {
         if (meshRef.current) {
             const material = meshRef.current.material as THREE.ShaderMaterial;
             material.uniforms.uTime.value = state.clock.elapsedTime;
+            material.uniforms.uNightMode.value = useAppStore.getState().settings.nightMode;
             if (texture) material.uniforms.uMap.value = texture;
             material.uniforms.uOpacity.value = sphereOpacity;
             meshRef.current.rotation.y += 0.002;
@@ -521,19 +649,18 @@ function SunMesh({ pos, onSelect }: { pos: [number, number, number]; onSelect: (
                         <meshBasicMaterial
                             color="#ffaa44"
                             transparent
-                            opacity={sphereOpacity * 0.4}
+                            opacity={sphereOpacity * 0.38}
                             blending={THREE.AdditiveBlending}
                             side={THREE.BackSide}
                         />
                     </mesh>
-                    <pointLight intensity={5} color="#fff4d0" distance={15} decay={2} castShadow />
                 </>
             )}
         </group>
     );
 }
 
-function MoonMesh({ planet, phase, dayDimming, onSelect }: { planet: { pos: [number, number, number]; basis: PlanetBasis }, phase: number, dayDimming: number, onSelect: () => void }) {
+function MoonMesh({ planet, phase, dayDimming, onSelect }: { planet: { pos: [number, number, number]; basis: PlanetBasis; toSunEq?: [number, number, number] }, phase: number, dayDimming: number, onSelect: () => void }) {
     const meshRef = useRef<THREE.Mesh>(null);
     const camFov = useAppStore(state => state.camFov);
     const cameraMode = useAppStore(state => state.viewMode === 'camera');
@@ -551,6 +678,8 @@ function MoonMesh({ planet, phase, dayDimming, onSelect }: { planet: { pos: [num
     const uniforms = useMemo(() => ({
         uMap: { value: null as THREE.Texture | null },
         uOpacity: { value: 0 },
+        uEarthshine: { value: 0.5 },
+        uNightMode: { value: false },
         uLightDirection: { value: new THREE.Vector3(1, 0, 0) }
     }), []);
 
@@ -559,13 +688,21 @@ function MoonMesh({ planet, phase, dayDimming, onSelect }: { planet: { pos: [num
         const material = meshRef.current.material as THREE.ShaderMaterial;
         if (texture) material.uniforms.uMap.value = texture;
         material.uniforms.uOpacity.value = sphereOpacity;
-        const el = THREE.MathUtils.degToRad(sunHorRef.alt);
-        const az = THREE.MathUtils.degToRad(sunHorRef.az);
-        material.uniforms.uLightDirection.value.set(
-            Math.cos(el) * Math.sin(az),
-            Math.sin(el),
-            -Math.cos(el) * Math.cos(az)
-        ).normalize();
+        material.uniforms.uEarthshine.value = Math.max(0, 1 - moonHorRef.illuminatedFraction);
+        material.uniforms.uNightMode.value = useAppStore.getState().settings.nightMode;
+        const lv = material.uniforms.uLightDirection.value as THREE.Vector3;
+        if (planet.toSunEq && groupRef.current?.parent) {
+            lv.set(planet.toSunEq[0], planet.toSunEq[1], planet.toSunEq[2])
+              .transformDirection(groupRef.current.parent.matrixWorld);
+        } else {
+            const el = THREE.MathUtils.degToRad(sunHorRef.alt);
+            const az = THREE.MathUtils.degToRad(sunHorRef.az);
+            lv.set(
+                Math.cos(el) * Math.sin(az),
+                Math.sin(el),
+                -Math.cos(el) * Math.cos(az)
+            ).normalize();
+        }
     });
 
     const handleClick = useCallback((e: ThreeEvent<MouseEvent>) => {
@@ -628,6 +765,7 @@ interface PlanetData {
     dec: number;
     distAU: number;
     basis: PlanetBasis;
+    toSunEq?: [number, number, number];
     isAboveHorizon?: boolean;
 }
 
@@ -652,10 +790,28 @@ function PlanetMesh({ planet, dayDimming, onSelect }: { planet: PlanetData, dayD
     // Sprite: mínimo 1.2 unidades de radio visual, proporcional al tamaño angular
     const glowScale = THREE.MathUtils.clamp(computePlanetBaseScale(planet.distAU, planet.textureKey) * 2.8, 1.2, 2.8);
 
+    const atmo = PLANET_ATMOSPHERE[planet.textureKey] ?? { color: '#9ab8ff', strength: 0.15, oblateY: 1.0 };
+    const ringMeshRef = useRef<THREE.Mesh>(null);
+    const invRingQuat = useMemo(() => new THREE.Quaternion(), []);
+    const nightMode = useAppStore(state => state.settings.nightMode);
+
     const uniforms = useMemo(() => ({
         uMap: { value: null as THREE.Texture | null },
         uOpacity: { value: 0 },
+        uAtmoColor: { value: new THREE.Color(atmo.color) },
+        uAtmoStrength: { value: atmo.strength },
+        uNightMode: { value: false },
         uLightDirection: { value: new THREE.Vector3(1, 0, 0) }
+    }), [atmo.color, atmo.strength]);
+
+    const ringUniforms = useMemo(() => ({
+        uMap: { value: null as THREE.Texture | null },
+        uInnerR: { value: 1.4 },
+        uOuterR: { value: 2.4 },
+        uPlanetR: { value: 1.0 },
+        uLightLocal: { value: new THREE.Vector3(1, 0, 0) },
+        uOpacity: { value: 0 },
+        uNightMode: { value: false },
     }), []);
 
     useFrame(() => {
@@ -663,14 +819,33 @@ function PlanetMesh({ planet, dayDimming, onSelect }: { planet: PlanetData, dayD
         const material = meshRef.current.material as THREE.ShaderMaterial;
         if (texture) material.uniforms.uMap.value = texture;
         material.uniforms.uOpacity.value = sphereOpacity;
-        // sunHorRef actualizado 1x/seg por SunLight — sin llamadas Astronomy aquí
-        const el = THREE.MathUtils.degToRad(sunHorRef.alt);
-        const az = THREE.MathUtils.degToRad(sunHorRef.az);
-        material.uniforms.uLightDirection.value.set(
-            Math.cos(el) * Math.sin(az),
-            Math.sin(el),
-            -Math.cos(el) * Math.cos(az)
-        ).normalize();
+        material.uniforms.uNightMode.value = nightMode;
+        const lv = material.uniforms.uLightDirection.value as THREE.Vector3;
+        if (planet.toSunEq && groupRef.current?.parent) {
+            lv.set(planet.toSunEq[0], planet.toSunEq[1], planet.toSunEq[2])
+              .transformDirection(groupRef.current.parent.matrixWorld);
+        } else {
+            // Fallback por si falta vector heliocéntrico
+            const el = THREE.MathUtils.degToRad(sunHorRef.alt);
+            const az = THREE.MathUtils.degToRad(sunHorRef.az);
+            lv.set(
+                Math.cos(el) * Math.sin(az),
+                Math.sin(el),
+                -Math.cos(el) * Math.cos(az)
+            ).normalize();
+        }
+
+        if (ringMeshRef.current && planet.name === 'Saturno') {
+            const rm = ringMeshRef.current.material as THREE.ShaderMaterial;
+            rm.uniforms.uMap.value = ringTexture;
+            rm.uniforms.uInnerR.value = scale * 1.4;
+            rm.uniforms.uOuterR.value = scale * 2.4;
+            rm.uniforms.uPlanetR.value = scale;
+            rm.uniforms.uOpacity.value = sphereOpacity;
+            rm.uniforms.uNightMode.value = nightMode;
+            ringMeshRef.current.getWorldQuaternion(invRingQuat).invert();
+            (rm.uniforms.uLightLocal.value as THREE.Vector3).copy(lv).applyQuaternion(invRingQuat).normalize();
+        }
     });
 
     const handleClick = useCallback((e: ThreeEvent<MouseEvent>) => {
@@ -703,7 +878,7 @@ function PlanetMesh({ planet, dayDimming, onSelect }: { planet: PlanetData, dayD
             {/* Disco 3D — aparece al hacer zoom */}
             {sphereOpacity > 0.01 && (
                 <group quaternion={orientation}>
-                    <mesh ref={meshRef}>
+                    <mesh ref={meshRef} scale={[1, atmo.oblateY, 1]}>
                         <sphereGeometry args={[scale, 64, 64]} />
                         <shaderMaterial
                             vertexShader={PLANET_VERTEX_SHADER}
@@ -714,17 +889,17 @@ function PlanetMesh({ planet, dayDimming, onSelect }: { planet: PlanetData, dayD
                             depthWrite={true}
                         />
                     </mesh>
-                    {/* Anillos en el plano ecuatorial real de Saturno (perpendicular al polo, eje Y local) */}
+                    {/* Anillos físicos de Saturno con división de Cassini/Encke radial y sombra del planeta */}
                     {planet.name === "Saturno" && (
-                        <mesh rotation={[-Math.PI / 2, 0, 0]}>
+                        <mesh ref={ringMeshRef} rotation={[-Math.PI / 2, 0, 0]}>
                             <ringGeometry args={[scale * 1.4, scale * 2.4, 128]} />
-                            <meshBasicMaterial
-                                map={ringTexture}
+                            <shaderMaterial
+                                vertexShader={SATURN_RING_VERTEX_SHADER}
+                                fragmentShader={SATURN_RING_FRAGMENT_SHADER}
+                                uniforms={ringUniforms}
                                 transparent
-                                opacity={sphereOpacity}
                                 side={THREE.DoubleSide}
                                 depthWrite={false}
-                                blending={THREE.NormalBlending}
                             />
                         </mesh>
                     )}
@@ -840,11 +1015,20 @@ export default function Planets() {
 
     const data = useMemo(() => {
         const bs = new Astronomy.Observer(observer.lat, observer.lon, 0);
+        const eqjToEqd = Astronomy.Rotation_EQJ_EQD(time);
+        const toSceneDir = (vec: Astronomy.Vector): [number, number, number] => {
+            const rotated = Astronomy.RotateVector(eqjToEqd, vec);
+            const len = Math.hypot(rotated.x, rotated.y, rotated.z) || 1;
+            return [rotated.y / len, rotated.z / len, rotated.x / len];
+        };
+
         const planets = PLANET_CONFIGS.map(cfg => {
             try {
                 const eq = Astronomy.Equator(cfg.body, time, bs, true, true);
                 const hor = Astronomy.Horizon(time, bs, eq.ra, eq.dec, 'normal');
                 const isAboveHorizon = hor.altitude > horizonAltitudeAtAzimuth(terrainHorizonRef.current, hor.azimuth);
+                const helio = Astronomy.HelioVector(cfg.body, time);
+                const toSunEq = toSceneDir(new Astronomy.Vector(-helio.x, -helio.y, -helio.z, helio.t));
                 return {
                     ...cfg,
                     ra: eq.ra * 15,
@@ -854,6 +1038,7 @@ export default function Planets() {
                     symbol: cfg.symbol,
                     pos: equatorialTo3D(eq.ra * 15, eq.dec, PLANET_RADIUS) as [number, number, number],
                     basis: planetBasis(cfg.body, time),
+                    toSunEq,
                     isAboveHorizon,
                 } as PlanetData;
             } catch { return null; }
@@ -863,11 +1048,14 @@ export default function Planets() {
         try {
             const eq = Astronomy.Equator(Astronomy.Body.Moon, time, bs, true, true);
             const phase = Astronomy.MoonPhase(time);
+            const moonHelio = Astronomy.HelioVector(Astronomy.Body.Moon, time);
+            const toSunEq = toSceneDir(new Astronomy.Vector(-moonHelio.x, -moonHelio.y, -moonHelio.z, moonHelio.t));
             moon = {
                 planet: {
                     name: 'Luna',
                     pos: equatorialTo3D(eq.ra * 15, eq.dec, PLANET_RADIUS) as [number, number, number],
                     basis: planetBasis(Astronomy.Body.Moon, time),
+                    toSunEq,
                 },
                 phase
             };
@@ -905,7 +1093,9 @@ export default function Planets() {
 
                 jMoons = moonConfigs.map((m, i) => {
                     const dist = orbitalDistAU[i] || closestAU;
-                    const dir: [number, number, number] = [m.data.x / dist, m.data.y / dist, m.data.z / dist];
+                    // JupiterMoons devuelve vectores ecuatoriales J2000 → rotar a EQD y base escena (y, z, x)
+                    const eqj = new Astronomy.Vector(m.data.x, m.data.y, m.data.z, m.data.t);
+                    const dir = toSceneDir(eqj);
                     // Comprimido con raiz cuadrada: Calisto (la mas externa) queda
                     // a ~1.4x la separacion de Io en vez de ~4.5x -- suficiente
                     // para distinguirlas sin que la orbita mas externa se salga

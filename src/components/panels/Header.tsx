@@ -71,10 +71,14 @@ export default function Header({ onRequestLocation }: HeaderProps) {
             return;
         }
 
-        setViewMode('camera');
         if (!isSupported) return;
         const granted = await requestAndStart();
-        setFollowOrientation(granted && !!deviceOrientationRef.active);
+        if (!granted) {
+            setFollowOrientation(false);
+            return;
+        }
+        setViewMode('camera');
+        setFollowOrientation(!!deviceOrientationRef.active);
     }, [followOrientation, isSupported, requestAndStart, setFollowOrientation, setViewMode, stop, viewMode]);
 
     const toggleAstronomer = useCallback(() => {
@@ -104,7 +108,9 @@ export default function Header({ onRequestLocation }: HeaderProps) {
                 
                 {/* 1. Navigation & Search Group */}
                 <div className="flex items-center gap-2 lg:gap-4 flex-1">
-                    <MiniCompass />
+                    <div className="md:hidden">
+                        <MiniCompass />
+                    </div>
 
                     <div className="hidden min-w-0 flex-1 sm:block md:max-w-xs lg:max-w-sm">
                         <CelestialSearch />

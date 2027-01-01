@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState, useEffect } from 'react';
 import type { CSSProperties } from 'react';
 import * as THREE from 'three';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { useStore } from 'zustand';
 import { mergeLiveData, resolveTrackedBody, trackedComets } from '@/lib/astronomy/trackedBody';
 import { equatorialTo3D } from '@/lib/astronomy/transforms';
@@ -14,21 +14,18 @@ import { getSessionSeed } from '@/lib/sessionSeed';
 
 const cometVertexShader = `
     attribute vec3 color;
-    varying vec3 vWorldPosition;
+    attribute float pSize;
     varying vec3 vColor;
     varying float vAlpha;
-    
     uniform float uTime;
-    
+    uniform float uPixelRatio;
+
     void main() {
-        vWorldPosition = (modelMatrix * vec4(position, 1.0)).xyz;
         vColor = color;
-        
-        // Animación de parpadeo en la cola
-        float flicker = 0.7 + 0.3 * sin(uTime * 3.0 + position.x * 10.0);
-        vAlpha = flicker * (1.0 - length(position.xy) / 10.0);
-        
+        float flicker = 0.78 + 0.22 * sin(uTime * 2.4 + position.z * 3.0 + position.x * 8.0);
+        vAlpha = flicker * clamp(1.0 - length(position.xy) / 4.0, 0.15, 1.0);
         vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        gl_PointSize = clamp(pSize * uPixelRatio * (90.0 / max(1.0, -mvPosition.z)), 1.5 * uPixelRatio, 18.0 * uPixelRatio);
         gl_Position = projectionMatrix * mvPosition;
     }
 `;
@@ -36,11 +33,12 @@ const cometVertexShader = `
 const cometFragmentShader = `
     varying vec3 vColor;
     varying float vAlpha;
-    
+
     void main() {
-        // Forma de la cola (gradiente suave)
-        float alpha = vAlpha * 0.6;
-        gl_FragColor = vec4(vColor, alpha);
+        float r = distance(gl_PointCoord, vec2(0.5));
+        if (r > 0.5) discard;
+        float soft = exp(-r * r * 14.0);
+        gl_FragColor = vec4(vColor, soft * vAlpha * 0.55);
     }
 `;
 
@@ -50,47 +48,39 @@ function makeLCG(seed: number) {
     return () => { s = (Math.imul(1664525, s) + 1013904223) >>> 0; return s / 0x100000000; };
 }
 
-function CometTail({ comet, position }: { comet: { color: string; tailLength: number }; position: [number, number, number] }) {
+/** Partículas puras de cola (sin duplicar núcleo/coma) */
+function CometTail({ color, tailLength }: { color: string; tailLength: number }) {
     const tailRef = useRef<THREE.Points>(null);
-    const timeRef = useRef(0);
+    const { gl } = useThree();
     const [sessionSeed] = useState(() => getSessionSeed());
 
     const { geometry, material } = useMemo(() => {
-        const particleCount = 500;
+        const particleCount = 420;
         const positions = new Float32Array(particleCount * 3);
         const colors = new Float32Array(particleCount * 3);
+        const sizes = new Float32Array(particleCount);
 
-        const tailColor = new THREE.Color(comet.color);
-        // Semilla basada en el color del cometa — reproducible y determinista
-        const rng = makeLCG((tailColor.r * 0xffff ^ tailColor.b * 0xabcd ^ sessionSeed) >>> 0);
+        const tailColor = new THREE.Color(color);
+        const rng = makeLCG(((tailColor.r * 0xffff) ^ (tailColor.b * 0xabcd) ^ sessionSeed) >>> 0);
 
         for (let i = 0; i < particleCount; i++) {
             const t = i / particleCount;
+            const spread = 0.25 + t * 2.2;
+            positions[i * 3] = (rng() - 0.5) * spread;
+            positions[i * 3 + 1] = (rng() - 0.5) * spread;
+            // Cola hacia -Z (orientada desde el Sol hacia afuera en CometItem)
+            positions[i * 3 + 2] = -t * tailLength * 0.55;
 
-            // Cola cónica que se ensancha
-            const spread = t * 2.5;
-            const x = (rng() - 0.5) * spread;
-            const y = (rng() - 0.5) * spread;
-            const z = -t * comet.tailLength * 0.5; // Cola hacia atrás
-
-            positions[i * 3] = x;
-            positions[i * 3 + 1] = y;
-            positions[i * 3 + 2] = z;
-
-            // Color渐变: núcleo blanco, cola del color del cometa
-            const colorMix = t;
-            const r = THREE.MathUtils.lerp(1.0, tailColor.r, colorMix);
-            const g = THREE.MathUtils.lerp(1.0, tailColor.g, colorMix);
-            const b = THREE.MathUtils.lerp(1.0, tailColor.b, colorMix);
-
-            colors[i * 3] = r;
-            colors[i * 3 + 1] = g;
-            colors[i * 3 + 2] = b;
+            colors[i * 3] = THREE.MathUtils.lerp(1.0, tailColor.r, t);
+            colors[i * 3 + 1] = THREE.MathUtils.lerp(1.0, tailColor.g, t);
+            colors[i * 3 + 2] = THREE.MathUtils.lerp(1.0, tailColor.b, t);
+            sizes[i] = THREE.MathUtils.lerp(4.2, 1.8, t) * (0.75 + rng() * 0.5);
         }
 
         const geom = new THREE.BufferGeometry();
         geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
         geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        geom.setAttribute('pSize', new THREE.BufferAttribute(sizes, 1));
 
         const mat = new THREE.ShaderMaterial({
             vertexShader: cometVertexShader,
@@ -99,42 +89,27 @@ function CometTail({ comet, position }: { comet: { color: string; tailLength: nu
             depthWrite: false,
             blending: THREE.AdditiveBlending,
             uniforms: {
-                uTime: { value: 0 }
-            }
+                uTime: { value: 0 },
+                uPixelRatio: { value: 1 },
+            },
         });
 
         return { geometry: geom, material: mat };
-    }, [comet.color, comet.tailLength, sessionSeed]);
+    }, [color, tailLength, sessionSeed]);
+
+    useEffect(() => () => {
+        geometry.dispose();
+        material.dispose();
+    }, [geometry, material]);
 
     useFrame((state) => {
-        if (tailRef.current) {
-            timeRef.current = state.clock.elapsedTime;
-            (tailRef.current.material as THREE.ShaderMaterial).uniforms.uTime.value = timeRef.current;
-            
-            // La cola ya está orientada por el componente padre (CometItem) 
-            // solo añadimos un suave rastro de turbulencia
-            tailRef.current.rotation.z = Math.sin(state.clock.elapsedTime * 0.5) * 0.15;
-        }
+        if (!tailRef.current) return;
+        const mat = tailRef.current.material as THREE.ShaderMaterial;
+        mat.uniforms.uTime.value = state.clock.elapsedTime;
+        mat.uniforms.uPixelRatio.value = Math.min(2, gl.getPixelRatio());
     });
 
-    return (
-        <group position={position}>
-            {/* Núcleo del cometa */}
-            <mesh>
-                <sphereGeometry args={[0.22, 16, 16]} />
-                <meshBasicMaterial color="#ffffff" />
-            </mesh>
-            
-            {/* Coma (atmósfera del cometa) */}
-            <mesh>
-                <sphereGeometry args={[0.58, 16, 16]} />
-                <meshBasicMaterial color={comet.color} transparent opacity={0.3} />
-            </mesh>
-
-            {/* Cola iónica */}
-            <points ref={tailRef} geometry={geometry} material={material} />
-        </group>
-    );
+    return <points ref={tailRef} geometry={geometry} material={material} />;
 }
 
 interface CometData {
@@ -152,11 +127,12 @@ interface CometData {
     color: string;
 }
 
-// Pre-allocated vectors for tail orientation — avoids per-render allocations
 const _cometVec = new THREE.Vector3();
-const _sunVec   = new THREE.Vector3();
+const _sunVec = new THREE.Vector3();
 const _antiSolar = new THREE.Vector3();
-const _dustAxis  = new THREE.Vector3();
+const _tangentAntiSolar = new THREE.Vector3();
+const _dustAxis = new THREE.Vector3();
+const _dustQ = new THREE.Quaternion();
 const _Z = new THREE.Vector3(0, 0, -1);
 
 function CometItem({ comet }: { comet: CometData }) {
@@ -167,25 +143,28 @@ function CometItem({ comet }: { comet: CometData }) {
     const dustTailRef = useRef<THREE.Group>(null);
 
     const displayColor = nightMode ? '#ff4444' : '#4ade80';
+    const dustColor = nightMode ? '#cc2222' : '#d8ffe8';
 
-    // Orient tails using the real Sun position computed in the parent useMemo
+    // Proyecta el vector anti-solar al plano tangente local de la esfera celeste
     useEffect(() => {
         _cometVec.set(...comet.pos).normalize();
         _sunVec.set(...comet.sunPos).normalize();
-        // Anti-solar: direction from Sun toward comet (tail points away from Sun)
-        _antiSolar.subVectors(_cometVec, _sunVec).normalize();
-        if (_antiSolar.lengthSq() < 1e-6) _antiSolar.copy(_cometVec);
+        _antiSolar.subVectors(_cometVec, _sunVec);
+        // Componente tangente al cielo local (evita que la cola apunte hacia adentro/afuera radialmente)
+        const radial = _antiSolar.dot(_cometVec);
+        _tangentAntiSolar.copy(_antiSolar).addScaledVector(_cometVec, -radial);
+        if (_tangentAntiSolar.lengthSq() < 1e-6) {
+            _tangentAntiSolar.set(0, 1, 0).cross(_cometVec);
+        }
+        _tangentAntiSolar.normalize();
 
         if (ionTailRef.current) {
-            ionTailRef.current.quaternion.setFromUnitVectors(_Z, _antiSolar);
+            ionTailRef.current.quaternion.setFromUnitVectors(_Z, _tangentAntiSolar);
         }
-        if (dustTailRef.current) {
-            // Dust tail: ~18° offset from anti-solar in the orbital plane (trailing the orbit)
-            // Approximate by rotating around the "up" cross product
-            _dustAxis.crossVectors(_antiSolar, _cometVec).normalize();
-            if (_dustAxis.lengthSq() < 1e-6) _dustAxis.set(0, 1, 0);
-            const dustQ = new THREE.Quaternion().setFromAxisAngle(_dustAxis, -0.32); // ~18°
-            dustTailRef.current.quaternion.copy(ionTailRef.current!.quaternion).premultiply(dustQ);
+        if (dustTailRef.current && ionTailRef.current) {
+            _dustAxis.copy(_cometVec);
+            _dustQ.setFromAxisAngle(_dustAxis, -0.26); // ~15° en el plano celeste
+            dustTailRef.current.quaternion.copy(ionTailRef.current.quaternion).premultiply(_dustQ);
         }
     }, [comet.pos, comet.sunPos]);
 
@@ -206,17 +185,32 @@ function CometItem({ comet }: { comet: CometData }) {
                 <meshBasicMaterial transparent opacity={0} depthWrite={false} />
             </mesh>
 
-            {/* Cola ionica: verde suave, recta y anti-solar */}
+            {/* Núcleo y coma únicos (antes se duplicaban en ambas colas) */}
+            <mesh>
+                <sphereGeometry args={[0.2, 16, 16]} />
+                <meshBasicMaterial color={nightMode ? '#ff6666' : '#ffffff'} />
+            </mesh>
+            <mesh>
+                <sphereGeometry args={[0.56, 16, 16]} />
+                <meshBasicMaterial
+                    color={displayColor}
+                    transparent
+                    opacity={0.32}
+                    depthWrite={false}
+                    blending={THREE.AdditiveBlending}
+                />
+            </mesh>
+
+            {/* Cola iónica: recta y anti-solar */}
             <group ref={ionTailRef}>
-                <CometTail comet={{ color: displayColor, tailLength: comet.tailAngle * 1.2 }} position={[0, 0, 0]} />
+                <CometTail color={displayColor} tailLength={comet.tailAngle * 1.25} />
             </group>
 
-            {/* Cola de polvo: palida y mas corta */}
+            {/* Cola de polvo: más corta y ligeramente retrasada */}
             <group ref={dustTailRef}>
-                <CometTail comet={{ color: '#d8ffe8', tailLength: comet.tailAngle * 0.7 }} position={[0, 0, 0]} />
+                <CometTail color={dustColor} tailLength={comet.tailAngle * 0.72} />
             </group>
 
-            {/* Label en hover */}
             {hovered && (
                 <Html distanceFactor={15} zIndexRange={[100, 0]}>
                     <div
@@ -241,14 +235,12 @@ function CometItem({ comet }: { comet: CometData }) {
 
 export default function Comets() {
     const COMET_RADIUS = 92;
-    // timeMinute solo cambia 1x/min — posiciones de cometas no requieren precisión de segundo
-    const time     = useAppStore((state) => state.timeMinute);
+    const time = useAppStore((state) => state.timeMinute);
     const observer = useAppStore((state) => state.observer);
     const liveComets = useStore(trackedComets);
     const selected = useAppStore(s => s.selectedObject?.kind === 'planet' && s.selectedObject.symbol === '☄️'
         ? s.selectedObject.name : undefined);
 
-    // Fetch live data from our API route once on mount
     useEffect(() => {
         const ctrl = new AbortController();
         fetch('/api/comets', { signal: ctrl.signal })
@@ -260,13 +252,11 @@ export default function Comets() {
             })
             .catch((err) => {
                 if (err instanceof Error && err.name === 'AbortError') return;
-                // Network error: keep using static catalog
             });
         return () => ctrl.abort();
     }, []);
 
     const cometData = useMemo(() => {
-        // Posición del Sol en la esfera celeste — necesaria para orientar las colas anti-solar
         let sunPos: [number, number, number] = [0, COMET_RADIUS, 0];
         try {
             const bs = new Astronomy.Observer(observer.lat, observer.lon, 0);
@@ -276,7 +266,6 @@ export default function Comets() {
             console.warn('[Comets] fallo calculando posicion del Sol:', err);
         }
 
-        // Conservar un objetivo buscado aunque quede fuera de los cuatro más brillantes.
         return liveComets
             .filter(c => c.active || c.name === selected)
             .flatMap(comet => {
@@ -294,7 +283,7 @@ export default function Comets() {
                 }];
             })
             .sort((a, b) => Number(b.name === selected) - Number(a.name === selected) || a.magnitude - b.magnitude)
-            .slice(0, 4);
+            .slice(0, 6);
     }, [liveComets, time, observer, selected]);
 
     return (

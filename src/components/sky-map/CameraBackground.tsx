@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import { useEffect, useRef, useState, useMemo } from 'react';
 import { useAppStore } from '@/stores/useAppStore';
@@ -63,6 +63,7 @@ export default function CameraBackground() {
         }
 
         let currentStream: MediaStream | null = null;
+        let cleanupResize: (() => void) | null = null;
         let cancelled = false;
 
         async function startCamera() {
@@ -89,15 +90,27 @@ export default function CameraBackground() {
                 if (video) {
                     video.srcObject = stream;
                     currentStream = stream;
-                    
-                    video.onloadedmetadata = () => {
-                        setStreamActive(true);
+
+                    const updateFov = () => {
+                        if (!video.videoWidth || !video.videoHeight) return;
                         setCamFov(estimateCoveredVerticalFov(
                             video.videoWidth,
                             video.videoHeight,
                             video.clientWidth || window.innerWidth,
                             video.clientHeight || window.innerHeight,
                         ));
+                    };
+
+                    video.onloadedmetadata = () => {
+                        setStreamActive(true);
+                        updateFov();
+                    };
+
+                    window.addEventListener('resize', updateFov);
+                    window.addEventListener('orientationchange', updateFov);
+                    cleanupResize = () => {
+                        window.removeEventListener('resize', updateFov);
+                        window.removeEventListener('orientationchange', updateFov);
                     };
                 }
             } catch (err: unknown) {
@@ -111,6 +124,7 @@ export default function CameraBackground() {
 
         return () => {
             cancelled = true;
+            cleanupResize?.();
             if (video) {
                 video.onloadedmetadata = null;
                 video.srcObject = null;
@@ -130,7 +144,7 @@ export default function CameraBackground() {
                 muted
                 className={cn(
                     "w-full h-full object-cover transition-opacity duration-700",
-                    streamActive ? "opacity-100 scale-105" : "opacity-0 scale-100"
+                    streamActive ? "opacity-100" : "opacity-0"
                 )}
             />
             <div 

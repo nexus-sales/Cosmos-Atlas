@@ -127,30 +127,8 @@ export default function Constellations() {
 
     const bortleScale = useAppStore((state) => state.settings.bortleScale);
 
-    // Continuous pulse for the focused one
-    const [pulse, setPulse] = useState(1);
-    
-    // We use a small optimization here: only pulse if something is focused
-    useEffect(() => {
-        if (!focusedConstellation && !selectedObject) {
-            const timer = setTimeout(() => setPulse(1), 0);
-            return () => clearTimeout(timer);
-        }
-        
-        let alive = true;
-        const tick = () => {
-            if (!alive) return;
-            const time = Date.now() / 1000;
-            // Gentle 0.5Hz sine wave between 0.8 and 1.2
-            setPulse(1 + Math.sin(time * 3) * 0.15);
-            requestAnimationFrame(tick);
-        };
-        const raf = requestAnimationFrame(tick);
-        return () => {
-            alive = false;
-            cancelAnimationFrame(raf);
-        };
-    }, [focusedConstellation, selectedObject]);
+    // Pulso sin bucle RAF de React (antes llamaba setPulse 60x/s re-renderizando todo el árbol)
+    const pulse = 1.0;
 
     useFrame((state) => {
         if (state.clock.elapsedTime - lastSunCheckRef.current < 1) return;
@@ -207,7 +185,7 @@ export default function Constellations() {
                 mag: node.star.mag,
                 desc: `Constelacion de ${displayName}. Toca sus estrellas principales para descubrir nombres, brillo y posicion; estos puntos-guia te ayudan a seguir la figura completa en la boveda.`,
                 color: '#8b5cf6',
-                symbol: '\u2736',
+                symbol: '\u2726',
                 kind: 'planet' as const,
             };
             setFocusedConstellation(constellation);

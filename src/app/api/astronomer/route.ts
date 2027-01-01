@@ -182,7 +182,7 @@ async function createOpenAIResponse({
       3. Si el objeto no es visible (altura negativa), menciona que está bajo el horizonte.
       4. Fomenta el uso de las herramientas del atlas (zoom, capas, modo telescopio).
       5. Mantén un tono de "Cyber-Observatorio" futurista.`,
-      input: [{ role: 'user', content: [{ type: 'input_text', text: `Pregunta: ${question}\nContexto: ${JSON.stringify({ ...context, supabaseDetails })}` }] }],
+      input: [{ role: 'user', content: [{ type: 'input_text', text: `Pregunta: ${question}\nContexto: ${JSON.stringify(supabaseDetails ? { ...context, ...supabaseDetails } : context)}` }] }],
     }),
   });
 

@@ -33,6 +33,7 @@ type ShowerCache = {
     color: string;
     activityFactor: number;
     lastUpdateMs: number;
+    lastSimTimeMs: number;
 };
 
 function pseudoRandom(seed: number) {
@@ -86,6 +87,7 @@ const _perpB = new THREE.Vector3();
 const _startDir = new THREE.Vector3();
 const _awayDir = new THREE.Vector3();
 const _perturbation = new THREE.Vector3();
+const _currentPos = new THREE.Vector3();
 
 export default function Meteors() {
     const meshRef = useRef<THREE.InstancedMesh>(null);
@@ -98,12 +100,13 @@ export default function Meteors() {
 
     const opacityArray = useMemo(() => new Float32Array(METEOR_COUNT), []);
 
-    // Cached shower state — refreshed at most every 30 real-time seconds
+    // Cached shower state — refreshed at most every 30 real seconds or on time jump > 1h
     const showerCacheRef = useRef<ShowerCache>({
         radiantDir: null,
         color: '#e0f2fe',
         activityFactor: 1.0,
         lastUpdateMs: 0,
+        lastSimTimeMs: 0,
     });
 
     useFrame((_, delta) => {
@@ -112,11 +115,13 @@ export default function Meteors() {
         const { time, observer, settings } = useAppStore.getState();
         const isNight = settings.nightMode;
 
-        // Refresh shower cache every 30 real seconds
+        // Refresh shower cache every 30 real seconds or if simulation time jumps > 1h
         const nowMs = Date.now();
+        const simTimeMs = time.getTime();
         const cache = showerCacheRef.current;
-        if (nowMs - cache.lastUpdateMs > 30_000) {
+        if (nowMs - cache.lastUpdateMs > 30_000 || Math.abs(simTimeMs - cache.lastSimTimeMs) > 3_600_000) {
             cache.lastUpdateMs = nowMs;
+            cache.lastSimTimeMs = simTimeMs;
             const shower = getBestShower(useCatalog.getState().meteorShowers, time);
             if (shower) {
                 const activity = getShowerActivity(shower, time);
@@ -224,8 +229,8 @@ export default function Meteors() {
                     opacityArray[i] = 0;
                     needUpdate = true;
                 } else {
-                    const currentPos = new THREE.Vector3().lerpVectors(m.startPos, m.endPos, m.progress);
-                    dummy.position.copy(currentPos);
+                    _currentPos.lerpVectors(m.startPos, m.endPos, m.progress);
+                    dummy.position.copy(_currentPos);
                     dummy.lookAt(m.endPos);
                     dummy.scale.set(0.15, 0.15, m.length);
                     dummy.updateMatrix();

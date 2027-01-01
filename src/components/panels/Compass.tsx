@@ -47,6 +47,11 @@ export default function Compass() {
         let rafId: number;
 
         const tick = () => {
+            // Saltar trabajo mientras la brújula de escritorio esté oculta (móvil)
+            if (labelRef.current && labelRef.current.offsetParent === null) {
+                rafId = requestAnimationFrame(tick);
+                return;
+            }
             let az: number;
 
             if (followOrientationRef.current && deviceOrientationRef.active) {

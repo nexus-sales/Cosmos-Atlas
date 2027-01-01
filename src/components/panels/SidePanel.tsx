@@ -171,7 +171,8 @@ function PanelContent({
                                     { key: 'showConstellationArt', label: 'FIGURAS', icon: Sparkles, active: showConstellationArt },
                                     { key: 'showConstellationBoundaries', label: 'LÍMITES', icon: Grid3X3, active: showConstellationBoundaries },
                                     { key: 'showAsterisms', label: 'ASTER.', icon: Sparkles, active: showAsterisms },
-                                    { key: 'showMilkyWay', label: 'VÍA L.', icon: Sparkles, active: showMilkyWay }
+                                    { key: 'showMilkyWay', label: 'VÍA L.', icon: Sparkles, active: showMilkyWay },
+                                    { key: 'showFOV', label: 'ENCUADRE', icon: Camera, active: showFOV }
                                 ] as const).map(({ key, label, icon: Icon, active }) => (
                                     <button
                                         key={key}
@@ -378,7 +379,7 @@ function BottomSheet({
                     {/* Sheet — altura CSS para que respete dvh y safe-area */}
                     <motion.div
                         key="bs-sheet"
-                        className="atlas-panel digital-grit !border-x-0 !border-b-0 fixed bottom-0 left-0 right-0 z-50 flex flex-col rounded-t-3xl"
+                        className="atlas-panel digital-grit !border-x-0 !border-b-0 !fixed bottom-0 left-0 right-0 z-50 flex flex-col rounded-t-3xl"
                         style={{
                             height: SHEET_HEIGHT_CSS,
                             y,
@@ -388,36 +389,18 @@ function BottomSheet({
                         animate={{ y: 0 }}
                         exit={{ y: SHEET_HEIGHT_PX }}
                         transition={{ type: 'spring', stiffness: 380, damping: 38 }}
-                        drag="y"
-                        dragConstraints={{ top: 0, bottom: SHEET_HEIGHT_PX }}
-                        dragElastic={0.1}
-                        dragListener={false}
-                        onDragStart={() => { isDraggingRef.current = true; }}
-                        onDragEnd={(_, info) => {
-                            isDraggingRef.current = false;
-                            if (info.offset.y > SHEET_HEIGHT_PX * 0.28 || info.velocity.y > 500) {
-                                onClose();
-                            } else {
-                                y.set(0);
-                            }
-                        }}
                     >
-                        {/* Drag handle — único punto de arrastre */}
+                        {/* Drag handle — único punto de arrastre (sin drag anidado roto) */}
                         <motion.div
                             className="flex justify-center pt-3 pb-1 shrink-0 cursor-grab active:cursor-grabbing touch-none"
                             style={{ opacity: dragHandleOpacity }}
-                            onPointerDown={(e) => {
-                                // Activar drag solo desde el handle
-                                isDraggingRef.current = false;
-                                const target = e.currentTarget.closest('[data-framer-drag]') as HTMLElement | null;
-                                if (target) target.dispatchEvent(new PointerEvent('pointerdown', e.nativeEvent));
-                            }}
                             drag="y"
                             dragConstraints={{ top: 0, bottom: SHEET_HEIGHT_PX }}
                             dragElastic={0.1}
                             onDrag={(_, info) => { y.set(Math.max(0, info.offset.y)); }}
                             onDragEnd={(_, info) => {
-                                if (info.offset.y > SHEET_HEIGHT_PX * 0.28 || info.velocity.y > 500) {
+                                isDraggingRef.current = false;
+                                if (info.offset.y > (typeof window !== 'undefined' ? window.innerHeight * 0.16 : 160) || info.velocity.y > 500) {
                                     onClose();
                                 } else {
                                     y.set(0);

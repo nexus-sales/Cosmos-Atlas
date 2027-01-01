@@ -51,12 +51,13 @@ import * as Astronomy from 'astronomy-engine';
 
 // Observador reutilizable — evita allocations en useFrame
 const _sunObserver = new Astronomy.Observer(0, 0, 0);
+const _lookDir = new THREE.Vector3();
 let _lastSunUpdateMs = 0;
 
 /**
- * Calcula la posición horizontal del Sol máximo 1x/segundo,
- * actualiza sunHorRef y posiciona el directionalLight en world-space.
- * Priority=-1 garantiza que corre antes que cualquier consumidor de sunHorRef.
+ * Calcula la posición horizontal del Sol y la Luna máximo 1x/segundo,
+ * actualiza sunHorRef / moonHorRef y posiciona el directionalLight en world-space.
+ * Priority=-1 garantiza que corre antes que cualquier consumidor.
  */
 function SunLight() {
     const lightRef = useRef<THREE.DirectionalLight>(null);
@@ -72,9 +73,16 @@ function SunLight() {
                 const hor = Astronomy.Horizon(time, _sunObserver, eq.ra, eq.dec, 'normal');
                 sunHorRef.alt = hor.altitude;
                 sunHorRef.az  = hor.azimuth;
+
+                const moonEq = Astronomy.Equator(Astronomy.Body.Moon, time, _sunObserver, true, true);
+                const moonHor = Astronomy.Horizon(time, _sunObserver, moonEq.ra, moonEq.dec, 'normal');
+                moonHorRef.alt = moonHor.altitude;
+                moonHorRef.az  = moonHor.azimuth;
+                moonHorRef.illuminatedFraction = Astronomy.Illumination(Astronomy.Body.Moon, time).phase_fraction;
+
                 _lastSunUpdateMs = now;
             } catch (err) {
-                console.warn('[SkyCanvas] fallo calculando posicion del Sol:', err);
+                console.warn('[SkyCanvas] fallo calculando posicion del Sol/Luna:', err);
             }
         }
 
@@ -392,11 +400,19 @@ function SceneReady() {
 }
 
 function CameraSync() {
-    const { camera } = useThree();
+    const { camera, raycaster } = useThree();
     useEffect(() => { cameraRef.current = camera; }, [camera]);
     useFrame(() => {
-        const lookDir = camera.position.clone().negate().normalize();
-        cameraHeadingRef.value = (Math.atan2(lookDir.x, -lookDir.z) * (180 / Math.PI) + 360) % 360;
+        _lookDir.copy(camera.position).negate().normalize();
+        cameraHeadingRef.value = (Math.atan2(_lookDir.x, -_lookDir.z) * (180 / Math.PI) + 360) % 360;
+
+        // Umbral único de raycast para todas las capas de estrellas (evita colisión entre módulos)
+        const fov = (camera as THREE.PerspectiveCamera).fov ?? 60;
+        const touchBoost = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0 ? 1.35 : 1;
+        // eslint-disable-next-line react-hooks/immutability -- R3F expone este parámetro mutable para configurar el raycast de Points.
+        raycaster.params.Points = {
+            threshold: THREE.MathUtils.clamp(THREE.MathUtils.mapLinear(fov, 80, 10, 3.6, 0.55), 0.55, 3.6) * touchBoost,
+        };
     });
     return null;
 }
@@ -547,14 +563,15 @@ export default function SkyCanvas() {
             <Canvas
                 frameloop={preview ? 'never' : 'always'}
                 dpr={[1, maxDpr]}
-                shadows={{ type: THREE.PCFShadowMap }}
                 gl={{
                     antialias: true,
                     stencil: false,
                     powerPreference: 'high-performance',
-                    alpha: true // Permitir fondo transparente para ver la cámara
+                    alpha: true, // Permitir fondo transparente para ver la cámara
+                    toneMapping: THREE.ACESFilmicToneMapping,
+                    outputColorSpace: THREE.SRGBColorSpace,
                 }}
-                camera={{ position: [0, 0, 0.01], fov: 60, near: 0.001, far: 200 }}
+                camera={{ position: [0, 0, 0.01], fov: 60, near: 0.05, far: 220 }}
                 onCreated={({ gl }) => {
                     // Asegurar que el fondo del canvas sea transparente
                     gl.setClearColor(0x000000, 0);
@@ -573,10 +590,11 @@ export default function SkyCanvas() {
                     {/* SunLight: directional light que sigue la posición real del Sol */}
                     <SunLight />
 
-                    {/* OrbitControls ya no usa key para evitar re-mounting que corta el drag */}
+                    {/* OrbitControls con amortiguación suave estilo planetario */}
                     <OrbitControls
                         ref={controlsRef}
-                        enableDamping={false}
+                        enableDamping={true}
+                        dampingFactor={0.08}
                         enableZoom={false}
                         enablePan={false}
                         enableRotate={!followOrientation}
@@ -615,6 +633,8 @@ export default function SkyCanvas() {
                         <ErrorBoundary label="TargetPointer"><TargetPointer /></ErrorBoundary>
                         {/* Cometas con colas dinámicas (usan coordenadas ecuatoriales) */}
                         {showComets && <ErrorBoundary label="Comets"><Comets /></ErrorBoundary>}
+                        {/* Lluvia de meteoros real: radiante en espacio ecuatorial (dentro de CelestialGroup) */}
+                        <ErrorBoundary label="Meteors"><Meteors /></ErrorBoundary>
                         <ErrorBoundary label="SimbadOverlay"><SimbadOverlay /></ErrorBoundary>
                     </CelestialGroup>}
 
@@ -631,9 +651,6 @@ export default function SkyCanvas() {
 
                     {/* Horizonte en espacio mundo (plano horizontal fijo) */}
                     <ErrorBoundary label="Horizon"><Horizon /></ErrorBoundary>
-
-                    {/* Lluvia de meteoros real: solo con radiante real activo y cielo oscuro, sin simulacion */}
-                    {arOverlayReady && <ErrorBoundary label="Meteors"><Meteors /></ErrorBoundary>}
 
                     <CinematicTour />
                     <OcularAdaptation />

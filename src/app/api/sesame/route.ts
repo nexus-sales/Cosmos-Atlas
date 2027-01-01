@@ -48,7 +48,9 @@ export async function GET(req: NextRequest) {
             return NextResponse.json({ error: 'object not found' }, { status: 404 });
         }
         cacheSet(key, data);
-        return NextResponse.json(data);
+        return NextResponse.json(data, {
+            headers: { 'Cache-Control': 'public, max-age=3600, stale-while-revalidate=21600' },
+        });
     } catch (err) {
         console.error('[/api/sesame] error:', err);
         return NextResponse.json({ error: 'sesame fetch failed' }, { status: 502 });

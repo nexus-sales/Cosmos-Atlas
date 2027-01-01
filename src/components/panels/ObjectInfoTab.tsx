@@ -32,16 +32,8 @@ export default function ObjectInfoTab({ onGoToGuide }: { onGoToGuide?: () => voi
 
     useEffect(() => {
         if (!id) return;
+        // markAsVisited en useAppStore ya calcula planetHunter (8 planetas) y messierMarathon (/^M\d+/)
         markAsVisited(id);
-
-        const planetIds = ['Mercurio', 'Venus', 'Marte', 'Júpiter', 'Saturno', 'Urano', 'Neptuno'];
-        const visitedPlanets = planetIds.filter((planet) => useAppStore.getState().visited.includes(planet));
-        if (visitedPlanets.length === planetIds.length) {
-            useAppStore.getState().updateAchievement('planetHunter', true);
-        }
-
-        const messierVisited = useAppStore.getState().visited.filter((value) => value.startsWith('M'));
-        useAppStore.getState().updateAchievement('messierMarathon', messierVisited.length);
     }, [id, markAsVisited]);
 
     const isTargeted = targetedObject?.name === selected?.name;
@@ -122,17 +114,6 @@ export default function ObjectInfoTab({ onGoToGuide }: { onGoToGuide?: () => voi
                         title={isTargeted ? 'Dejar de seguir' : 'Seguir con telescopio'}
                     >
                         <Navigation className={`h-3.5 w-3.5 ${isTargeted ? 'fill-black text-black' : 'text-white/40'}`} />
-                    </button>
-
-                    <button
-                        onClick={() => {
-                            setSelectedObject(null);
-                            setTargetedObject(null);
-                        }}
-                        className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-white/5 text-white/40 hover:border-red-500/40 hover:bg-red-500/20 hover:text-red-400 transition-all duration-300 cursor-pointer"
-                        title="Desmarcar / Volver al inicio"
-                    >
-                        <X className="h-3.5 w-3.5" />
                     </button>
                 </div>
 
@@ -242,6 +223,11 @@ export default function ObjectInfoTab({ onGoToGuide }: { onGoToGuide?: () => voi
                                 </div>
                             </div>
                         </div>
+                        {coords.eventsLabel && (
+                            <div className="mb-3 rounded-lg border border-white/5 bg-white/[0.03] px-2.5 py-1.5 font-mono text-[11px] text-white/60">
+                                {coords.eventsLabel}
+                            </div>
+                        )}
                         <SkyTrackButton object={selected} />
                     </div>
 

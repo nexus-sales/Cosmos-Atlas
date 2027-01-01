@@ -71,22 +71,17 @@ function dailyBulletin() {
 
 export function createTleRouteHandler(catnr: string, label: string, cacheTtlMs = 2 * 3600 * 1000) {
     let cache: { ts: number; data: string } | null = null;
+    let pending: Promise<{ data: string; source: string }> | null = null;
 
-    const response = (data: string, source: string) => new NextResponse(data, {
-        headers: { ...TLE_HEADERS, 'X-Astronomy-Source': source },
+    const response = (data: string, source: string, stale = false) => new NextResponse(data, {
+        headers: {
+            ...TLE_HEADERS,
+            'X-Astronomy-Source': source,
+            ...(stale ? { 'X-Cache-Stale': 'true' } : {}),
+        },
     });
 
-    return async function GET(request: Request) {
-        if (!isAllowedOrigin(request)) {
-            return NextResponse.json({ error: 'forbidden origin' }, { status: 403 });
-        }
-        if (cache && Date.now() - cache.ts < cacheTtlMs) {
-            return response(cache.data, 'server cache');
-        }
-
-        const limit = await checkRateLimit(request, { namespace: `tle-${label}`, max: 30, windowMs: 10 * 60_000 });
-        if (!limit.ok) return rateLimitResponse(limit);
-
+    async function fetchFromSources(): Promise<{ data: string; source: string }> {
         const amsat = { name: 'amsat.org', get: dailyBulletin };
         const individual = { name: 'tle.ivanstanojevic.me', get: () => fetchTleIvanstanojevic(catnr) };
         const stations = catnr === '25544' || catnr === '48274';
@@ -100,13 +95,40 @@ export function createTleRouteHandler(catnr: string, label: string, cacheTtlMs =
             try {
                 const text = validatedTle(catnr, await source.get());
                 cache = { ts: Date.now(), data: text };
-                return response(text, source.name);
+                return { data: text, source: source.name };
             } catch (err) {
                 console.warn('[/api/tle/' + label + '] ' + source.name, (err as Error).message);
             }
         }
+        throw new Error('all sources failed');
+    }
 
-        console.error(`[/api/tle/${label}] all sources failed`);
-        return NextResponse.json({ error: 'TLE fetch failed' }, { status: 502 });
+    return async function GET(request: Request) {
+        if (!isAllowedOrigin(request)) {
+            return NextResponse.json({ error: 'forbidden origin' }, { status: 403 });
+        }
+        if (cache && Date.now() - cache.ts < cacheTtlMs) {
+            return response(cache.data, 'server cache');
+        }
+
+        const limit = await checkRateLimit(request, { namespace: `tle-${label}`, max: 30, windowMs: 10 * 60_000 });
+        if (!limit.ok) return rateLimitResponse(limit);
+
+        if (!pending) {
+            pending = fetchFromSources().finally(() => { pending = null; });
+        }
+
+        try {
+            const result = await pending;
+            return response(result.data, result.source);
+        } catch {
+            // Fallback stale-if-error: servir el último TLE válido en vez de devolver 502
+            if (cache) {
+                console.warn(`[/api/tle/${label}] serving stale cache after upstream failures`);
+                return response(cache.data, 'stale cache', true);
+            }
+            console.error(`[/api/tle/${label}] all sources failed`);
+            return NextResponse.json({ error: 'TLE fetch failed' }, { status: 502 });
+        }
     };
 }

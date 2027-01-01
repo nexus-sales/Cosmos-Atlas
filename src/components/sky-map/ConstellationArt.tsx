@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { useAppStore } from '@/stores/useAppStore';
 import { CONSTELLATION_ART, type ConstellationFigure, type ArtPath } from '@/data/constellationArt';
@@ -84,47 +84,67 @@ function FigureMesh({ figure, opacity, highlighted }: {
     opacity: number;
     highlighted: boolean;
 }) {
-    const { fillGeom, lineObjects } = useMemo(() => {
-        const fillColor = highlighted ? '#7b9fff' : '#4466cc';
-        const lineColor = highlighted ? '#aabbff' : '#6688dd';
-        const fillAlpha = opacity * (highlighted ? 0.22 : 0.10);
-        const lineAlpha = opacity * (highlighted ? 0.70 : 0.38);
+    const nightMode = useAppStore(s => s.settings.nightMode);
 
+    // Construir geometrías y materiales una sola vez por figura y liberar al desmontar
+    const { fillMesh, fillMat, lineObjects, lineMat, pathGeoms, fillGeom } = useMemo(() => {
         const lineMat = new THREE.LineBasicMaterial({
-            color: lineColor,
+            color: '#6688dd',
             transparent: true,
-            opacity: lineAlpha,
+            opacity: 0.38,
             depthWrite: false,
             blending: THREE.AdditiveBlending,
         });
 
-        const lineObjects = buildPathGeometry(figure.paths).map(
-            geom => new THREE.Line(geom, lineMat)
-        );
+        const pathGeoms = buildPathGeometry(figure.paths);
+        const lineObjects = pathGeoms.map(geom => new THREE.Line(geom, lineMat));
 
-        const fillMesh = (() => {
-            const geom = figure.fills?.length ? buildFillGeometry(figure.fills) : null;
-            if (!geom) return null;
-            const mat = new THREE.MeshBasicMaterial({
-                color: fillColor,
-                transparent: true,
-                opacity: fillAlpha,
-                side: THREE.DoubleSide,
-                depthWrite: false,
-                blending: THREE.AdditiveBlending,
-            });
-            const m = new THREE.Mesh(geom, mat);
+        const fillGeom = figure.fills?.length ? buildFillGeometry(figure.fills) : null;
+        const fillMat = fillGeom ? new THREE.MeshBasicMaterial({
+            color: '#4466cc',
+            transparent: true,
+            opacity: 0.10,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending,
+        }) : null;
+        const fillMesh = fillGeom && fillMat ? (() => {
+            const m = new THREE.Mesh(fillGeom, fillMat);
             m.renderOrder = -1;
             return m;
-        })();
+        })() : null;
 
-        return { fillGeom: fillMesh, lineObjects };
-    // opacity y highlighted cambian cada frame al hacer zoom — reconstruir solo cuando cambian
-    }, [figure, opacity, highlighted]);
+        return { fillMesh, fillMat, lineObjects, lineMat, pathGeoms, fillGeom };
+    }, [figure]);
+
+    useEffect(() => {
+        return () => {
+            pathGeoms.forEach(g => g.dispose());
+            lineMat.dispose();
+            fillGeom?.dispose();
+            fillMat?.dispose();
+        };
+    }, [pathGeoms, lineMat, fillGeom, fillMat]);
+
+    // Actualizar solo color/opacidad sin reconstruir geometrías ni materiales
+    useEffect(() => {
+        const fillColor = nightMode
+            ? (highlighted ? '#cc2222' : '#881111')
+            : (highlighted ? '#7b9fff' : '#4466cc');
+        const lineColor = nightMode
+            ? (highlighted ? '#ff4444' : '#aa2222')
+            : (highlighted ? '#aabbff' : '#6688dd');
+        lineMat.color.set(lineColor);
+        lineMat.opacity = opacity * (highlighted ? 0.70 : 0.38);
+        if (fillMat) {
+            fillMat.color.set(fillColor);
+            fillMat.opacity = opacity * (highlighted ? 0.22 : 0.10);
+        }
+    }, [opacity, highlighted, nightMode, lineMat, fillMat]);
 
     return (
         <group>
-            {fillGeom && <primitive object={fillGeom} />}
+            {fillMesh && <primitive object={fillMesh} />}
             {lineObjects.map((obj, i) => <primitive key={i} object={obj} />)}
         </group>
     );

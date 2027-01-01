@@ -57,6 +57,7 @@ export default function CelestialSearch() {
     const requestId = useRef(0);
     const [isSearching, setIsSearching] = useState(false);
     const [isOpen, setIsOpen] = useState(false);
+    const [activeIndex, setActiveIndex] = useState(-1);
     const [history, setHistory] = useState<StarType[]>([]);
     const containerRef = useRef<HTMLDivElement>(null);
 
@@ -111,17 +112,38 @@ export default function CelestialSearch() {
         requestId.current++;
         setQuery(value);
         setRemote(null);
+        setActiveIndex(-1);
         setIsSearching(false);
         setIsOpen(true);
     };
 
     const onKeyDown = (event: React.KeyboardEvent) => {
-        if (event.key !== 'Enter') return;
-        if (results.length > 0 && results[0].resultType !== 'error' && results[0].resultType !== 'history') {
-            selectObject(results[0]);
+        if (event.key === 'Escape') {
+            setIsOpen(false);
+            setActiveIndex(-1);
             return;
         }
-        if (query.length > 2 && !isSearching) {
+        if (event.key === 'ArrowDown') {
+            if (results.length === 0) return;
+            event.preventDefault();
+            setIsOpen(true);
+            setActiveIndex((prev) => (prev + 1) % results.length);
+            return;
+        }
+        if (event.key === 'ArrowUp') {
+            if (results.length === 0) return;
+            event.preventDefault();
+            setIsOpen(true);
+            setActiveIndex((prev) => (prev <= 0 ? results.length - 1 : prev - 1));
+            return;
+        }
+        if (event.key !== 'Enter') return;
+        const targetIndex = activeIndex >= 0 && activeIndex < results.length ? activeIndex : 0;
+        if (results.length > 0 && results[targetIndex].resultType !== 'error' && (activeIndex >= 0 || results[targetIndex].resultType !== 'history')) {
+            selectObject(results[targetIndex]);
+            return;
+        }
+        if (query.trim().length > 2 && !isSearching) {
             void searchSimbad();
         }
     };
@@ -176,8 +198,11 @@ export default function CelestialSearch() {
         }
         setRemote(null);
         setIsOpen(false);
+        setActiveIndex(-1);
         setQuery('');
     };
+
+    const showDropdown = isOpen && (results.length > 0 || query.trim().length > 2);
 
     return (
         <div ref={containerRef} className="relative w-full max-w-[200px] md:max-w-[300px]">
@@ -185,6 +210,11 @@ export default function CelestialSearch() {
                 <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-white/20 transition-colors group-focus-within:text-blue-400" />
                 <input
                     type="text"
+                    role="combobox"
+                    aria-expanded={showDropdown}
+                    aria-autocomplete="list"
+                    aria-controls="celestial-search-listbox"
+                    aria-activedescendant={showDropdown && activeIndex >= 0 ? `celestial-search-opt-${activeIndex}` : undefined}
                     value={query}
                     onChange={(event) => handleSearch(event.target.value)}
                     onKeyDown={onKeyDown}
@@ -195,8 +225,12 @@ export default function CelestialSearch() {
                 {isSearching && <Loader2 className="absolute right-3 top-1/2 h-3 w-3 -translate-y-1/2 animate-spin text-blue-400" />}
             </div>
 
-            {isOpen && (results.length > 0 || query.length > 2) && (
-                <div className="animate-in slide-in-from-top-2 absolute left-0 right-0 top-full z-[100] mt-2 overflow-hidden rounded-xl border border-white/10 bg-black/95 shadow-2xl glass-blur-heavy fade-in duration-200">
+            {showDropdown && (
+                <div
+                    id="celestial-search-listbox"
+                    role="listbox"
+                    className="animate-in slide-in-from-top-2 absolute left-0 right-0 top-full z-[100] mt-2 overflow-hidden rounded-xl border border-white/10 bg-black/95 shadow-2xl glass-blur-heavy fade-in duration-200"
+                >
                     <div className="p-1">
                         {results.length > 0 && results[0].resultType === 'history' && (
                             <div className="mb-1 flex items-center justify-between border-b border-white/5 px-3 py-1.5">
@@ -212,8 +246,12 @@ export default function CelestialSearch() {
                         {results.map((result, index) => (
                             <button
                                 key={`${result.name || 'result'}-${index}`}
+                                id={`celestial-search-opt-${index}`}
+                                role="option"
+                                aria-selected={activeIndex === index}
+                                onMouseEnter={() => setActiveIndex(index)}
                                 onClick={() => selectObject(result)}
-                                className="w-full rounded-lg px-3 py-2 text-left transition-colors hover:bg-white/5"
+                                className={`w-full rounded-lg px-3 py-2 text-left transition-colors ${activeIndex === index ? 'bg-blue-500/20' : 'hover:bg-white/5'}`}
                             >
                                 <div className="flex items-center gap-3">
                                     <div className="flex h-7 w-7 items-center justify-center rounded-full border border-white/10 bg-white/5">

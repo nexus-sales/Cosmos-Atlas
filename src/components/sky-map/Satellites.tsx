@@ -3,6 +3,7 @@
 import { useMemo, useRef, useState, useEffect } from 'react';
 import type { CSSProperties } from 'react';
 import * as THREE from 'three';
+import * as Astronomy from 'astronomy-engine';
 import { Html } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import * as satellite from 'satellite.js';
@@ -163,17 +164,22 @@ export default function Satellites() {
         setSatelliteInfo({ starlinkStatus: 'loading' });
 
         const parseStarlink = (text: string) => {
-            const lines = text.split('\n').filter(l => l.trim().length > 0);
+            const lines = text.split('\n').map(l => l.trim()).filter(l => l.length > 0);
             const records = [];
             for (let i = 0; i < lines.length; i += 3) {
-                if (lines[i + 1] && lines[i + 2]) {
+                const l1 = lines[i + 1];
+                const l2 = lines[i + 2];
+                if (!l1 || !l2 || !l1.startsWith('1 ') || !l2.startsWith('2 ')) continue;
+                try {
                     records.push({
-                        name: lines[i].trim(),
-                        satrec: satellite.twoline2satrec(lines[i + 1], lines[i + 2]),
-                        color: '#4ade80',
-                        size: 18,
+                        name: lines[i],
+                        satrec: satellite.twoline2satrec(l1, l2),
+                        color: '#6ee7b7',
+                        size: 7.5,
                         kind: 'starlink' as const
                     });
+                } catch {
+                    // Omitir TLE malformado sin tumbar todo el lote Starlink
                 }
             }
             const cap = STARLINK_CAP_BY_QUALITY[useAppStore.getState().deviceQuality];
@@ -297,6 +303,11 @@ export default function Satellites() {
         return [geom, mat];
     }, [satelliteTexture]);
 
+    useEffect(() => () => {
+        geometry.dispose();
+        material.dispose();
+    }, [geometry, material]);
+
     // ── 2. Loop de Propagación y Culling ────────────────────────────────────
     useFrame(() => {
         if (!pointsRef.current || !showSatellites) {
@@ -315,16 +326,24 @@ export default function Satellites() {
         let count = 0;
         let visibleSpecial = 0;
         let visibleStarlink = 0;
-        // Read time/observer/nightMode from store without subscribing to re-renders
         const { time: currentTime, observer: currentObserver, settings } = useAppStore.getState();
         const isNight = settings.nightMode;
-        // GMST cacheado: se recalcula 1 vez/segundo, no 60 veces/segundo
         const gmst = getCachedGmst(currentTime);
         const observerGd = {
             longitude: satellite.degreesToRadians(currentObserver.lon),
             latitude: satellite.degreesToRadians(currentObserver.lat),
             height: 0
         };
+
+        // Dirección Tierra→Sol en ECI (para detectar satélites eclipsados por la sombra terrestre)
+        let sunEciX = 1, sunEciY = 0, sunEciZ = 0;
+        try {
+            const earthH = Astronomy.HelioVector(Astronomy.Body.Earth, currentTime);
+            const len = Math.hypot(earthH.x, earthH.y, earthH.z) || 1;
+            sunEciX = -earthH.x / len;
+            sunEciY = -earthH.y / len;
+            sunEciZ = -earthH.z / len;
+        } catch { /* sin cálculo de eclipse si falla efeméride */ }
 
         const cachedColors = isNight ? nightColorsRef.current : satColorsRef.current;
         renderedSatsRef.current.length = 0;
@@ -339,33 +358,35 @@ export default function Satellites() {
             const posEcf = satellite.eciToEcf(posEci, gmst);
             const look = satellite.ecfToLookAngles(observerGd, posEcf);
 
-            // Solo si está por encima del horizonte
             const elevationDeg = THREE.MathUtils.radToDeg(look.elevation);
             const azimuthDeg = (THREE.MathUtils.radToDeg(look.azimuth) + 360) % 360;
             const terrainAltitude = horizonAltitudeAtAzimuth(terrainHorizonRef.current, azimuthDeg);
 
-            // El icono usa depthTest=false; el relieve se aplica aquí de forma
-            // explícita para que ningún satélite atraviese una montaña.
             if (elevationDeg > terrainAltitude + 0.15) {
-                // Convertir Alt/Az a coordenadas 3D en el espacio horizontal local.
-                // Sistema de la escena (sin CelestialGroup):
-                //   +Y = cénit, +X = Este, -Z = Norte (frente del observador)
-                // Acimut: 0=Norte, 90=Este, 180=Sur, 270=Oeste (en radianes)
-                const el = look.elevation; // radianes
-                const az = look.azimuth;   // radianes, 0=N, π/2=E
+                // Iluminación solar del satélite (cilindro de sombra terrestre R ≈ 6371 km)
+                const proj = posEci.x * sunEciX + posEci.y * sunEciY + posEci.z * sunEciZ;
+                let sunlit = 1.0;
+                if (proj < 0) {
+                    const perpDistSq = (posEci.x * posEci.x + posEci.y * posEci.y + posEci.z * posEci.z) - proj * proj;
+                    const perpDist = Math.sqrt(Math.max(0, perpDistSq));
+                    const penumbra = THREE.MathUtils.smoothstep(perpDist, 6000, 6750);
+                    // Satélites eclipsados se atenúan suavemente (especiales siguen rastreables)
+                    sunlit = sat.kind === 'special' ? THREE.MathUtils.lerp(0.28, 1.0, penumbra) : THREE.MathUtils.lerp(0.14, 1.0, penumbra);
+                }
+
+                const el = look.elevation;
+                const az = look.azimuth;
                 const cosEl = Math.cos(el);
-                // X = Este, Y = Cénit, Z = Norte (negativo porque -Z es Norte en R3F)
-                const x3 = cosEl * Math.sin(az) * RADIUS; // Este
-                const y3 = Math.sin(el) * RADIUS; // Cénit
-                const z3 = -cosEl * Math.cos(az) * RADIUS; // Norte → -Z
+                const x3 = cosEl * Math.sin(az) * RADIUS;
+                const y3 = Math.sin(el) * RADIUS;
+                const z3 = -cosEl * Math.cos(az) * RADIUS;
                 posAttr.setXYZ(count, x3, y3, z3);
 
-                // Use pre-cached colors — no new THREE.Color() per frame
                 const cachedColor = cachedColors[satIdx];
                 if (cachedColor) {
-                    colAttr.setXYZ(count, cachedColor.r, cachedColor.g, cachedColor.b);
+                    colAttr.setXYZ(count, cachedColor.r * sunlit, cachedColor.g * sunlit, cachedColor.b * sunlit);
                 }
-                sizAttr.setX(count, sat.size);
+                sizAttr.setX(count, sat.size * (sunlit < 0.5 ? 0.72 : 1.0));
                 renderedSatsRef.current[count] = sat;
                 if (sat.kind === 'special') visibleSpecial++;
                 else visibleStarlink++;

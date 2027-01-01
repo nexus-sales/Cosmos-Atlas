@@ -43,6 +43,11 @@ function pickResolution(): '1k' | '2k' {
     return small ? '1k' : '2k';
 }
 
+const maxAnisotropy = () => {
+    if (typeof window === 'undefined') return 4;
+    return 8;
+};
+
 function loadRealTexture(key: string): Promise<THREE.Texture | null> {
     const res = pickResolution();
     const id = `${key}_${res}`;
@@ -55,8 +60,10 @@ function loadRealTexture(key: string): Promise<THREE.Texture | null> {
         new THREE.TextureLoader().load(
             `/textures/planets/${id}.jpg`,
             tex => {
-                tex.anisotropy = 4;
+                tex.colorSpace = THREE.SRGBColorSpace;
+                tex.anisotropy = maxAnisotropy();
                 tex.wrapS = THREE.RepeatWrapping;
+                tex.wrapT = THREE.ClampToEdgeWrapping;
                 tex.needsUpdate = true;
                 cache.set(id, tex);
                 resolve(tex);

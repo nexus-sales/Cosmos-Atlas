@@ -129,7 +129,8 @@ export async function loadHipparcos(): Promise<HipStar[]> {
         } catch (err) {
             clearTimeout(timer);
             console.warn('[Hipparcos] No se pudo cargar el catálogo:', err);
-            cachedStars = [];
+            // Permitir reintentar si falla la red en vez de envenenar el caché con []
+            loadPromise = null;
             return [];
         }
     })();

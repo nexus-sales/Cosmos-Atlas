@@ -14,12 +14,23 @@ const SPEEDS = [
     { label: '1m/s', daysPerSec: 30 },
 ];
 
+const SIDEREAL_DAY_DAYS = 0.99726968;
+
+function toDatetimeLocalValue(date: Date): string {
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function toJulianDate(date: Date): number {
+    return date.getTime() / 86_400_000 + 2440587.5;
+}
+
 const PRESET_JUMPS = [
-    { label: '-10a', days: -3650 },
     { label: '-1a', days: -365 },
     { label: '-1m', days: -30 },
     { label: '-1sem', days: -7 },
     { label: '-1d', days: -1 },
+    { label: '-1ds', days: -SIDEREAL_DAY_DAYS },
 ];
 
 export default function TimeTravelControls({ embedded = false }: { embedded?: boolean }) {
@@ -40,7 +51,7 @@ function ClockControls({ embedded }: { embedded: boolean }) {
     const [speedIdx, setSpeedIdx] = useState(1);
     const refMsRef = useRef(storeTime.getTime());
     const offsetDaysRef = useRef(0);
-    const playIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+    const rafRef = useRef<number | null>(null);
 
     const updateOffset = (days: number) => {
         offsetDaysRef.current = days;
@@ -86,21 +97,40 @@ function ClockControls({ embedded }: { embedded: boolean }) {
         setTime(new Date()); // sincroniza al instante, sin esperar al siguiente tick del reloj en vivo
     };
 
-    // Playback animation
+    // Playback animation usando requestAnimationFrame (sin jitter de setInterval 50ms)
     useEffect(() => {
-        if (playing && !preview) {
-            const daysPerTick = SPEEDS[speedIdx].daysPerSec * (50 / 1000);
-            playIntervalRef.current = setInterval(() => {
-                const newOffset = offsetDaysRef.current + daysPerTick;
-                offsetDaysRef.current = newOffset;
+        if (!playing || preview) return;
+        let lastFrame = performance.now();
+        let lastUiCommit = lastFrame;
+
+        const tick = (now: number) => {
+            const dtSec = Math.min(0.2, (now - lastFrame) / 1000);
+            lastFrame = now;
+            const newOffset = offsetDaysRef.current + SPEEDS[speedIdx].daysPerSec * dtSec;
+            offsetDaysRef.current = newOffset;
+            if (now - lastUiCommit >= 80) {
+                lastUiCommit = now;
                 setOffsetDays(newOffset);
                 setTime(new Date(refMsRef.current + newOffset * 86_400_000));
-            }, 50);
-        }
+            }
+            rafRef.current = requestAnimationFrame(tick);
+        };
+        rafRef.current = requestAnimationFrame(tick);
         return () => {
-            if (playIntervalRef.current) clearInterval(playIntervalRef.current);
+            if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+            rafRef.current = null;
         };
     }, [playing, speedIdx, setTime, preview]);
+
+    const handleDateInput = (e: React.ChangeEvent<HTMLInputElement>) => {
+        if (!e.target.value) return;
+        const parsed = new Date(e.target.value);
+        if (Number.isNaN(parsed.getTime())) return;
+        enterTimeTravel();
+        const newOffset = (parsed.getTime() - refMsRef.current) / 86_400_000;
+        updateOffset(newOffset);
+        setTime(parsed);
+    };
 
     const displayDate = storeTime;
 
@@ -144,24 +174,36 @@ function ClockControls({ embedded }: { embedded: boolean }) {
                                         year: 'numeric',
                                     })}
                                 </div>
-                                <div className="text-[11px] text-white/40 mt-0.5 tabular-nums">
-                                    {displayDate.toLocaleTimeString('es-ES', {
-                                        hour: '2-digit',
-                                        minute: '2-digit',
-                                        second: '2-digit',
-                                    })}
+                                <div className="text-[11px] text-white/40 mt-0.5 tabular-nums flex items-center gap-2">
+                                    <span>
+                                        {displayDate.toLocaleTimeString('es-ES', {
+                                            hour: '2-digit',
+                                            minute: '2-digit',
+                                            second: '2-digit',
+                                        })}
+                                    </span>
+                                    <span className="text-white/25">JD {toJulianDate(displayDate).toFixed(3)}</span>
                                 </div>
                             </div>
-                            {isLive ? (
-                                <div className="flex items-center gap-1.5 text-[11px] text-emerald-400 font-mono font-bold tracking-widest mt-0.5">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                                    LIVE
-                                </div>
-                            ) : (
-                                <span className="text-[13px] text-amber-400 font-mono font-bold mt-0.5">
-                                    {formatOffset()}
-                                </span>
-                            )}
+                            <div className="flex flex-col items-end gap-1.5">
+                                {isLive ? (
+                                    <div className="flex items-center gap-1.5 text-[11px] text-emerald-400 font-mono font-bold tracking-widest mt-0.5">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                                        LIVE
+                                    </div>
+                                ) : (
+                                    <span className="text-[13px] text-amber-400 font-mono font-bold mt-0.5">
+                                        {formatOffset()}
+                                    </span>
+                                )}
+                                <input
+                                    type="datetime-local"
+                                    aria-label="Seleccionar fecha y hora exacta"
+                                    value={toDatetimeLocalValue(displayDate)}
+                                    onChange={handleDateInput}
+                                    className="rounded border border-white/10 bg-white/5 px-1.5 py-0.5 font-mono text-[10px] text-white/75 outline-none focus:border-blue-500/50 [color-scheme:dark]"
+                                />
+                            </div>
                         </div>
 
                         {/* Timeline slider */}
@@ -269,10 +311,10 @@ function ClockControls({ embedded }: { embedded: boolean }) {
                 className={cn(
                     'flex items-center gap-2.5 px-4 py-2 rounded-full border glass-blur transition-all shadow-lg',
                     !isLive
-                        ? 'bg-amber-500/10 border-amber-500/30 text-amber-300 shadow-[0_0_20px_rgba(245,158,11,0.1)]'
+                        ? 'bg-[#070b14]/85 border-amber-400/50 text-amber-300 shadow-[0_0_20px_rgba(245,158,11,0.2)]'
                         : expanded
-                            ? 'bg-blue-500/15 border-blue-500/40 text-blue-400'
-                            : 'bg-black/60 border-white/10 text-white/40 hover:text-white/70 hover:border-white/20'
+                            ? 'bg-[#070b14]/90 border-blue-500/50 text-blue-300'
+                            : 'bg-black/70 border-white/15 text-white/60 hover:text-white/85 hover:border-white/25'
                 )}
             >
                 <Clock className="w-3.5 h-3.5" />

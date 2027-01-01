@@ -44,7 +44,10 @@ describe('chirality — azimut renderizado vs verdad astronómica (detecta espej
     const date = new Date('2026-06-24T22:00:00Z');
     const lat  = 40.4;   // Madrid
     const lon  = -3.7;
-    const TOL  = 0.5;    // grados — espejado produce ~180°+ de error, precesión ~0.3°
+    const TOL_ALT = 0.5; // grados
+    // En alt ~60° la precesión J2000→2026 (~0.31° en RA) se proyecta como ~0.31/cos(60°) ≈ 0.62° en azimut.
+    // CelestialGroup aún renderiza catálogos en J2000; un espejado E/O produciría ~180°+ de error.
+    const TOL_AZ  = 0.8;
 
     const stars = [
         { name: 'Vega',     ra: 279.23, dec:  38.78 },
@@ -53,7 +56,7 @@ describe('chirality — azimut renderizado vs verdad astronómica (detecta espej
     ];
 
     for (const star of stars) {
-        it(`${star.name}: alt/az ≤ ${TOL}° de equToHor`, () => {
+        it(`${star.name}: alt ≤ ${TOL_ALT}° y az ≤ ${TOL_AZ}° de equToHor`, () => {
             const truth    = equToHor(star.ra, star.dec, lat, lon, date);
             const [wx, wy, wz] = placeStarWorld(star.ra, star.dec, lat, lon, date);
             const rendered = worldToAltAz(wx, wy, wz);
@@ -69,8 +72,8 @@ describe('chirality — azimut renderizado vs verdad astronómica (detecta espej
                 (dAz > 90 ? `  ← ESPEJADO: 360−truth.az=${(360 - truth.az).toFixed(2)}°` : ''),
             );
 
-            expect(dAlt, `${star.name} error altitud: rendered ${rendered.alt.toFixed(2)}° vs truth ${truth.alt.toFixed(2)}°`).toBeLessThan(TOL);
-            expect(dAz,  `${star.name} error azimut: rendered ${rendered.az.toFixed(2)}° vs truth ${truth.az.toFixed(2)}° (espejado sería ${(360 - truth.az).toFixed(2)}°)`).toBeLessThan(TOL);
+            expect(dAlt, `${star.name} error altitud: rendered ${rendered.alt.toFixed(2)}° vs truth ${truth.alt.toFixed(2)}°`).toBeLessThan(TOL_ALT);
+            expect(dAz,  `${star.name} error azimut: rendered ${rendered.az.toFixed(2)}° vs truth ${truth.az.toFixed(2)}° (espejado sería ${(360 - truth.az).toFixed(2)}°)`).toBeLessThan(TOL_AZ);
         });
     }
 });

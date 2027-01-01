@@ -50,7 +50,17 @@ export async function GET(request: NextRequest) {
 
     const key = `${lat.toFixed(3)}:${lon.toFixed(3)}`;
     const cached = cache.get(key);
-    if (cached && cached.expires > Date.now()) return NextResponse.json({ source: 'Copernicus DEM GLO-90 / Open-Meteo', cached: true, ...cached });
+    if (cached && cached.expires > Date.now()) {
+        return NextResponse.json({
+            source: 'Copernicus DEM GLO-90 / Open-Meteo',
+            cached: true,
+            profile: cached.profile,
+            bands: cached.bands,
+            observerElevationM: cached.observerElevationM,
+        }, {
+            headers: { 'Cache-Control': 'public, max-age=3600, stale-while-revalidate=86400' },
+        });
+    }
 
     const rateLimit = await checkRateLimit(request, { namespace: 'horizon', max: 12, windowMs: 10 * 60_000 });
     if (!rateLimit.ok) return rateLimitResponse(rateLimit);
@@ -70,7 +80,13 @@ export async function GET(request: NextRequest) {
         const entry = { expires: Date.now() + 24 * 60 * 60_000, profile, bands, observerElevationM };
         cache.set(key, entry);
         if (cache.size > 32) cache.delete(cache.keys().next().value!);
-        return NextResponse.json({ source: 'Copernicus DEM GLO-90 / Open-Meteo', cached: false, ...entry }, {
+        return NextResponse.json({
+            source: 'Copernicus DEM GLO-90 / Open-Meteo',
+            cached: false,
+            profile,
+            bands,
+            observerElevationM,
+        }, {
             headers: { 'Cache-Control': 'public, max-age=3600, stale-while-revalidate=86400' },
         });
     } catch (error) {

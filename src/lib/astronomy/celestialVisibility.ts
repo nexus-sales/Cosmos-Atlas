@@ -23,12 +23,14 @@ function buildCelestialVisibilityKey(
     observer: ObserverLike,
     time: Date,
 ) {
+    // Redondear al minuto para aprovechar caché durante el reloj en vivo (1 Hz)
+    const minuteBucket = Math.floor(time.getTime() / 60_000);
     return [
         ra.toFixed(4),
         dec.toFixed(4),
         observer.lat.toFixed(3),
         observer.lon.toFixed(3),
-        time.getTime(),
+        minuteBucket,
     ].join(':');
 }
 
@@ -52,7 +54,10 @@ export function getCelestialVisibility(
 ): CachedCelestialVisibility {
     const cacheKey = buildCelestialVisibilityKey(ra, dec, observer, time);
     const cached = celestialVisibilityCache.get(cacheKey);
-    if (cached) return cached;
+    if (cached) {
+        // Refrescar recencia LRU en lectura
+        return rememberCelestialVisibility(cacheKey, cached);
+    }
 
     const coords = equToHor(ra, dec, observer.lat, observer.lon, time);
     const events = calculateVisibilityEvents(ra, dec, observer, time);

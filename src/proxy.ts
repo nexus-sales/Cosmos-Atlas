@@ -9,7 +9,7 @@ export function proxy(request: NextRequest) {
     default-src 'self';
     script-src 'self' 'nonce-${nonce}' 'strict-dynamic' https://va.vercel-scripts.com https://aladin.cds.unistra.fr ${process.env.NODE_ENV === 'development' ? "'unsafe-eval'" : ""};
     style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;
-    img-src 'self' blob: data: https://*.supabase.co https://*.tile.openstreetmap.org https://celestrak.org https://aladin.cds.unistra.fr https://alasky.cds.unistra.fr https://alaskybis.cds.unistra.fr https://irsa.ipac.caltech.edu;
+    img-src 'self' blob: data: https://*.supabase.co https://*.tile.openstreetmap.org https://celestrak.org https://aladin.cds.unistra.fr https://alasky.cds.unistra.fr https://alaskybis.cds.unistra.fr https://irsa.ipac.caltech.edu https://esahubble.org https://upload.wikimedia.org;
     font-src 'self' https://fonts.gstatic.com;
     object-src 'none';
     base-uri 'self';

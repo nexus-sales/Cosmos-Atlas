@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Info, Navigation, X } from 'lucide-react';
 import { useAppStore } from '@/stores/useAppStore';
@@ -25,6 +26,15 @@ export default function DesktopObjectPeek() {
     const setSidebarOpen = useAppStore((state) => state.setSidebarOpen);
     const coords = useCelestialVisibility(selected?.ra ?? 0, selected?.dec ?? 0, selected?.kind === 'planet' ? selected.name : undefined);
 
+    useEffect(() => {
+        if (!selected || sidebarOpen) return;
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') setSelectedObject(null);
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [selected, sidebarOpen, setSelectedObject]);
+
     return (
         <AnimatePresence>
             {selected && !sidebarOpen && (
@@ -45,10 +55,10 @@ export default function DesktopObjectPeek() {
                         <button onClick={() => setSelectedObject(null)} aria-label="Cerrar ficha" className="rounded-full p-1.5 text-white/35 hover:bg-white/10 hover:text-white"><X className="h-4 w-4" /></button>
                     </div>
                     <div className="mt-3 grid grid-cols-4 gap-1 rounded-xl border border-white/7 bg-black/20 p-2 text-center font-mono">
-                        <div><span className="block text-[11px] uppercase text-white/30">Mag.</span><strong className="text-[11px] text-white/80">{selected.mag.toFixed(2)}</strong></div>
+                        <div><span className="block text-[11px] uppercase text-white/30">Mag.</span><strong className="text-[11px] text-white/80">{Number.isFinite(selected.mag) ? selected.mag.toFixed(2) : '—'}</strong></div>
                         <div><span className="block text-[11px] uppercase text-white/30">Alt.</span><strong className="text-[11px] text-white/80">{coords.alt.toFixed(0)}°</strong></div>
                         <div><span className="block text-[11px] uppercase text-white/30">AR</span><strong className="text-[11px] text-white/80">{(coords.ra / 15).toFixed(2)}h</strong></div>
-                        <div><span className="block text-[11px] uppercase text-white/30">Dec.</span><strong className="text-[11px] text-white/80">{selected.dec >= 0 ? '+' : ''}{coords.dec.toFixed(1)}°</strong></div>
+                        <div><span className="block text-[11px] uppercase text-white/30">Dec.</span><strong className="text-[11px] text-white/80">{coords.dec >= 0 ? '+' : ''}{coords.dec.toFixed(1)}°</strong></div>
                     </div>
                     <p className="mt-2 line-clamp-2 text-[11px] leading-relaxed text-white/45">{selected.desc}</p>
                     <div className="mt-3 grid grid-cols-2 gap-2">
@@ -56,6 +66,9 @@ export default function DesktopObjectPeek() {
                         <button onClick={() => setSidebarOpen(true)} className="flex items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-white/5 py-2 text-[11px] font-bold uppercase tracking-wider text-white/65 hover:bg-white/10"><Info className="h-3 w-3" /> Más información</button>
                     </div>
                     <p className="mt-2 text-center text-xs text-white/70">{coords.sight.label}</p>
+                    {coords.eventsLabel && (
+                        <p className="mt-1 text-center font-mono text-[10px] text-white/45">{coords.eventsLabel}</p>
+                    )}
                     <SkyTrackButton object={selected} />
                 </motion.aside>
             )}

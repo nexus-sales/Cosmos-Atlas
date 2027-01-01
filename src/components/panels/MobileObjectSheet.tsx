@@ -41,7 +41,7 @@ function objectTypeLabel(obj: CelestialObject) {
 }
 
 function isConstellationTarget(obj: CelestialObject) {
-    return 'kind' in obj && obj.kind === 'planet' && obj.symbol === '\u2736';
+    return 'kind' in obj && obj.kind === 'planet' && obj.symbol === '\u2726';
 }
 
 function formatNumber(value: number, digits = 1) {

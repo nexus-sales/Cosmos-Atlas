@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useMemo } from 'react';
+import { useEffect, useRef, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 
@@ -95,25 +95,35 @@ const NEBULA_FRAGMENT_SHADER = `
 
 export default function NebulaVolume({ color, size, opacity }: { color: string; size: number; opacity: number }) {
     const meshRef = useRef<THREE.Mesh>(null);
+    const matRef = useRef<THREE.ShaderMaterial>(null);
+
+    // Uniforms estables — nunca se recrean al cambiar opacidad/color
     const uniforms = useMemo(() => ({
         iTime: { value: 0 },
-        iColor: { value: new THREE.Color(color) },
-        iOpacity: { value: opacity }
-    }), [color, opacity]);
+        iColor: { value: new THREE.Color('#ffffff') },
+        iOpacity: { value: 0 }
+    }), []);
+
+    useEffect(() => {
+        uniforms.iColor.value.set(color);
+        uniforms.iOpacity.value = opacity;
+    }, [color, opacity, uniforms]);
 
     useFrame((state) => {
-        if (meshRef.current) {
-            // eslint-disable-next-line react-hooks/immutability
+        if (meshRef.current && opacity > 0.005) {
             uniforms.iTime.value = state.clock.getElapsedTime();
             // Billboard effect: que mire siempre a cámara
             meshRef.current.quaternion.copy(state.camera.quaternion);
         }
     });
 
+    if (opacity <= 0.005) return null;
+
     return (
         <mesh ref={meshRef}>
             <planeGeometry args={[size, size]} />
             <shaderMaterial
+                ref={matRef}
                 vertexShader={NEBULA_VERTEX_SHADER}
                 fragmentShader={NEBULA_FRAGMENT_SHADER}
                 uniforms={uniforms}

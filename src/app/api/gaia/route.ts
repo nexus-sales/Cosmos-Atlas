@@ -14,7 +14,10 @@ interface GaiaSource {
     pmDec: number | null;
 }
 
+const CACHE_TTL_MS = 30 * 60_000;
+const MAX_CACHE_ENTRIES = 96;
 const cache = new Map<string, { expires: number; sources: GaiaSource[] }>();
+const inflight = new Map<string, Promise<GaiaSource[]>>();
 const ESA_TAP = 'https://gea.esac.esa.int/tap-server/tap/sync';
 
 function numeric(value: string | null, fallback: number) {
@@ -27,6 +30,39 @@ function nullable(value: string | undefined) {
     if (!value) return null;
     const parsed = Number(value);
     return Number.isFinite(parsed) ? parsed : null;
+}
+
+/**
+ * Cuantiza coordenadas ICRS en una celda espacial estable (aprox. HEALPix grueso
+ * según radio de consulta) para que pequeños desplazamientos compartan caché.
+ */
+function skyTileKey(ra: number, dec: number, radius: number, mag: number, limit: number): string {
+    const cellDeg = Math.max(0.25, radius * 0.25);
+    const decBand = Math.round(dec / cellDeg);
+    const cosDec = Math.max(0.15, Math.cos((dec * Math.PI) / 180));
+    const raStep = cellDeg / cosDec;
+    const raBin = Math.round(ra / raStep) % Math.max(1, Math.round(360 / raStep));
+    const radiusBucket = Math.ceil(radius * 4) / 4;
+    const magBucket = Math.ceil(mag * 2) / 2;
+    return `t:${decBand}:${raBin}:r${radiusBucket.toFixed(2)}:m${magBucket.toFixed(1)}:l${limit}`;
+}
+
+function getCachedLru(key: string): { sources: GaiaSource[]; stale: boolean } | null {
+    const hit = cache.get(key);
+    if (!hit) return null;
+    // Refrescar recencia LRU
+    cache.delete(key);
+    cache.set(key, hit);
+    return { sources: hit.sources, stale: hit.expires <= Date.now() };
+}
+
+function setCachedLru(key: string, sources: GaiaSource[]) {
+    cache.delete(key);
+    cache.set(key, { expires: Date.now() + CACHE_TTL_MS, sources });
+    if (cache.size > MAX_CACHE_ENTRIES) {
+        const oldest = cache.keys().next().value;
+        if (oldest) cache.delete(oldest);
+    }
 }
 
 function parseCsv(csv: string): GaiaSource[] {
@@ -48,6 +84,26 @@ function parseCsv(csv: string): GaiaSource[] {
     }).filter((source) => Number.isFinite(source.ra) && Number.isFinite(source.dec) && Number.isFinite(source.mag));
 }
 
+async function queryEsaTap(ra: number, dec: number, radius: number, mag: number, limit: number): Promise<GaiaSource[]> {
+    const query = `SELECT TOP ${limit} source_id,ra,dec,phot_g_mean_mag,bp_rp,pmra,pmdec FROM gaiadr3.gaia_source_lite WHERE 1=CONTAINS(POINT('ICRS',ra,dec),CIRCLE('ICRS',${ra.toFixed(6)},${dec.toFixed(6)},${radius.toFixed(4)})) AND phot_g_mean_mag >= 7.1 AND phot_g_mean_mag < ${mag.toFixed(2)} ORDER BY phot_g_mean_mag`;
+    const body = new URLSearchParams({ REQUEST: 'doQuery', LANG: 'ADQL', FORMAT: 'csv', QUERY: query });
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 25_000);
+    try {
+        const response = await fetch(ESA_TAP, {
+            method: 'POST',
+            body,
+            signal: controller.signal,
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            cache: 'no-store',
+        });
+        if (!response.ok) throw new Error(`Gaia TAP HTTP ${response.status}`);
+        return parseCsv(await response.text());
+    } finally {
+        clearTimeout(timeout);
+    }
+}
+
 export async function GET(request: NextRequest) {
     if (!isAllowedOrigin(request)) {
         return NextResponse.json({ error: 'forbidden origin' }, { status: 403 });
@@ -62,34 +118,42 @@ export async function GET(request: NextRequest) {
         return NextResponse.json({ error: 'Coordenadas ICRS no válidas.' }, { status: 400 });
     }
 
-    const key = `${ra.toFixed(3)}:${dec.toFixed(3)}:${radius.toFixed(2)}:${mag.toFixed(1)}:${limit}`;
-    const cached = cache.get(key);
-    if (cached && cached.expires > Date.now()) {
-        return NextResponse.json({ release: 'Gaia DR3', epoch: 2016, cached: true, sources: cached.sources });
+    const key = skyTileKey(ra, dec, radius, mag, limit);
+    const cached = getCachedLru(key);
+    if (cached && !cached.stale) {
+        return NextResponse.json({ release: 'Gaia DR3', epoch: 2016, cached: true, tile: key, sources: cached.sources }, {
+            headers: { 'Cache-Control': 'public, max-age=600, stale-while-revalidate=3600' },
+        });
     }
 
     const rateLimit = await checkRateLimit(request, { namespace: 'gaia', max: 60, windowMs: 10 * 60_000 });
     if (!rateLimit.ok) return rateLimitResponse(rateLimit);
 
-    // Hipparcos ya cubre las estrellas visibles a simple vista. Gaia solo añade
-    // profundidad al ampliar, evitando duplicar las fuentes brillantes.
-    const query = `SELECT TOP ${limit} source_id,ra,dec,phot_g_mean_mag,bp_rp,pmra,pmdec FROM gaiadr3.gaia_source_lite WHERE 1=CONTAINS(POINT('ICRS',ra,dec),CIRCLE('ICRS',${ra.toFixed(6)},${dec.toFixed(6)},${radius.toFixed(4)})) AND phot_g_mean_mag >= 7.1 AND phot_g_mean_mag < ${mag.toFixed(2)} ORDER BY phot_g_mean_mag`;
-    const body = new URLSearchParams({ REQUEST: 'doQuery', LANG: 'ADQL', FORMAT: 'csv', QUERY: query });
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 25_000);
+    let pending = inflight.get(key);
+    if (!pending) {
+        pending = queryEsaTap(ra, dec, radius, mag, limit)
+            .then((sources) => {
+                setCachedLru(key, sources);
+                return sources;
+            })
+            .finally(() => {
+                inflight.delete(key);
+            });
+        inflight.set(key, pending);
+    }
+
     try {
-        const response = await fetch(ESA_TAP, { method: 'POST', body, signal: controller.signal, headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, cache: 'no-store' });
-        if (!response.ok) throw new Error(`Gaia TAP HTTP ${response.status}`);
-        const sources = parseCsv(await response.text());
-        cache.set(key, { expires: Date.now() + 10 * 60_000, sources });
-        if (cache.size > 48) cache.delete(cache.keys().next().value!);
-        return NextResponse.json({ release: 'Gaia DR3', epoch: 2016, cached: false, sources }, {
-            headers: { 'Cache-Control': 'public, max-age=300, stale-while-revalidate=1800', 'X-Astronomy-Source': 'ESA Gaia Archive TAP' },
+        const sources = await pending;
+        return NextResponse.json({ release: 'Gaia DR3', epoch: 2016, cached: false, tile: key, sources }, {
+            headers: { 'Cache-Control': 'public, max-age=600, stale-while-revalidate=3600', 'X-Astronomy-Source': 'ESA Gaia Archive TAP' },
         });
     } catch (error) {
+        if (cached) {
+            return NextResponse.json({ release: 'Gaia DR3', epoch: 2016, cached: true, stale: true, tile: key, sources: cached.sources }, {
+                headers: { 'Cache-Control': 'public, max-age=60, stale-while-revalidate=1800', 'X-Astronomy-Source': 'Gaia stale cache' },
+            });
+        }
         const message = error instanceof Error && error.name === 'AbortError' ? 'Tiempo de espera agotado consultando Gaia.' : 'El archivo Gaia no está disponible temporalmente.';
         return NextResponse.json({ error: message }, { status: 503 });
-    } finally {
-        clearTimeout(timeout);
     }
 }

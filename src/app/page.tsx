@@ -145,9 +145,9 @@ export default function Home() {
   }, [isLive]);
 
   return (
-    <main className={`flex flex-col h-screen w-screen overflow-hidden bg-black font-sans selection:bg-blue-500/30 transition-all duration-700 ${nightMode ? 'night-mode-active' : ''}`}>
+    <main className={`flex flex-col h-dvh w-screen overflow-hidden bg-black font-sans selection:bg-blue-500/30 transition-all duration-700 ${nightMode ? 'night-mode-active' : ''}`}>
       <div className="z-10 flex flex-col h-full w-full pointer-events-none">
-        <div className="pointer-events-auto" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
+        <div className="pointer-events-auto">
           <Header onRequestLocation={requestLocation} />
         </div>
 

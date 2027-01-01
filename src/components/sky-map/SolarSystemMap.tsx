@@ -99,7 +99,9 @@ export default function SolarSystemMap({ onClose }: { onClose: () => void }) {
         const canvas = canvasRef.current;
         if (!canvas) return;
         const ctx = canvas.getContext('2d')!;
-        const W = canvas.width, H = canvas.height;
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        const W = canvas.width / dpr, H = canvas.height / dpr;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         const cx = W / 2, cy = H / 2;
         const maxR = Math.min(W, H) * 0.47;
 
@@ -411,27 +413,36 @@ export default function SolarSystemMap({ onClose }: { onClose: () => void }) {
         return () => { active = false; };
     }, []);
 
-    // Animación
+    // Animación: dibuja a 60 FPS vía ref y actualiza el estado React ~6 Hz (evita 60 re-renders/s)
+    const displayTimeRef = useRef<Date>(displayTime);
+    useEffect(() => { displayTimeRef.current = displayTime; }, [displayTime]);
+    const drawRef = useRef(draw);
+    useEffect(() => { drawRef.current = draw; }, [draw]);
+
     useEffect(() => {
         if (!playing) {
-            draw(displayTime);
+            drawRef.current(displayTimeRef.current);
             return;
         }
-        let t = displayTime.getTime();
+        let t = displayTimeRef.current.getTime();
         let previousFrame = performance.now();
+        let lastUiSync = previousFrame;
 
         const loop = (now: number) => {
             const elapsedSeconds = Math.min(0.25, (now - previousFrame) / 1000);
             previousFrame = now;
             t += speedRef.current * elapsedSeconds;
             const d = new Date(t);
-            setDisplayTime(d);
-            draw(d);
+            displayTimeRef.current = d;
+            drawRef.current(d);
+            if (now - lastUiSync >= 160) {
+                lastUiSync = now;
+                setDisplayTime(d);
+            }
             animRef.current = requestAnimationFrame(loop);
         };
         animRef.current = requestAnimationFrame(loop);
         return () => cancelAnimationFrame(animRef.current);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [playing]);
 
     useEffect(() => {
@@ -443,20 +454,22 @@ export default function SolarSystemMap({ onClose }: { onClose: () => void }) {
         if (!playing) draw(displayTime);
     }, [displayTime, playing, draw]);
 
-    // Resize handler
+    // ResizeObserver HiDPI sin closure obsoleta
     useEffect(() => {
+        const canvas = canvasRef.current;
+        const parent = canvas?.parentElement;
+        if (!canvas || !parent) return;
         const resize = () => {
-            const canvas = canvasRef.current;
-            if (!canvas) return;
-            const rect = canvas.parentElement!.getBoundingClientRect();
-            canvas.width  = rect.width;
-            canvas.height = rect.height;
-            draw(displayTime);
+            const rect = parent.getBoundingClientRect();
+            const dpr = Math.min(2, window.devicePixelRatio || 1);
+            canvas.width = Math.max(1, Math.round(rect.width * dpr));
+            canvas.height = Math.max(1, Math.round(rect.height * dpr));
+            drawRef.current(displayTimeRef.current);
         };
         resize();
-        window.addEventListener('resize', resize);
-        return () => window.removeEventListener('resize', resize);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+        const observer = new ResizeObserver(resize);
+        observer.observe(parent);
+        return () => observer.disconnect();
     }, []);
 
     const handleMouseMove = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
