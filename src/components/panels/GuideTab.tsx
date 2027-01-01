@@ -369,17 +369,18 @@ export default function GuideTab() {
             </p>
             {/* Buscador */}
             <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/40" />
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/60" />
                 <input
                     type="text"
+                    aria-label="Buscar objeto o constelación en la guía"
                     placeholder="Buscar objeto o constelación..."
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
-                    className="w-full rounded-lg border border-white/10 bg-white/[0.06] py-2.5 pl-10 pr-8 text-[12px] font-mono text-white/85 focus:outline-none transition-colors placeholder:text-white/25"
+                    className="w-full rounded-lg border border-white/15 bg-white/[0.06] py-2.5 pl-10 pr-9 text-[12px] font-mono text-white transition-colors placeholder:text-white/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 />
                 {search && (
-                    <button title="Limpiar" onClick={() => { setSearch(''); setRemoteResult(null); }}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/40 hover:text-white/80 transition-colors">
+                    <button type="button" title="Limpiar" aria-label="Limpiar búsqueda" onClick={() => { setSearch(''); setRemoteResult(null); }}
+                        className="absolute right-1.5 top-1/2 -translate-y-1/2 flex h-8 w-8 items-center justify-center rounded text-white/65 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                         <X className="w-3.5 h-3.5" />
                     </button>
                 )}
@@ -818,19 +819,21 @@ function SectionToggle({ label, icon, count, total, isOpen, onToggle, isPinned, 
     return (
         <div className="flex items-center gap-2">
             <button
+                type="button"
+                aria-expanded={isOpen}
                 onClick={onToggle}
-                className="flex-1 flex items-center justify-between py-2 px-1 hover:bg-white/5 transition-colors group rounded-md outline-none"
+                className="flex-1 flex min-h-10 items-center justify-between py-2 px-1 hover:bg-white/5 transition-colors group rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
                 <div className="flex items-center gap-2.5 min-w-0">
-                    <div className={cn("transition-colors", isOpen ? "text-blue-400" : "text-white/30")}>
+                    <div className={cn("transition-colors", isOpen ? "text-blue-300" : "text-white/60")}>
                         {icon}
                     </div>
                     <span className={cn(
                         "text-[11px] font-bold tracking-[0.18em] uppercase transition-colors truncate",
-                        isOpen ? "text-white" : "text-white/40 group-hover:text-white/60"
+                        isOpen ? "text-white" : "text-white/65 group-hover:text-white"
                     )}>
                         {label}
-                        <span className="ml-2 text-[11px] font-normal text-white/15">
+                        <span className="ml-2 text-[11px] font-normal text-white/55">
                             ({count}{total > count ? `/${total}` : ''})
                         </span>
                     </span>

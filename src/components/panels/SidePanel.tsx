@@ -13,6 +13,7 @@ import DailyEventsPanel from '@/components/panels/DailyEventsPanel';
 import UpcomingConjunctions from '@/components/panels/UpcomingConjunctions';
 import ObservationJournal from '@/components/panels/ObservationJournal';
 import { getSkyCulture, SKY_CULTURES, type SkyCultureId } from '@/data/skyCultures';
+import { DSO_IMAGES } from '@/data/dsoImages';
 import TonightPlanner from '@/components/panels/TonightPlanner';
 import { useTerrain } from '@/hooks/useTerrain';
 
@@ -127,6 +128,7 @@ function PanelContent({
     const [journalOpen, setJournalOpen] = useState(false);
     const [plannerOpen, setPlannerOpen] = useState(false);
     const [privacyOpen, setPrivacyOpen] = useState(false);
+    const [creditsOpen, setCreditsOpen] = useState(false);
 
     return (
         <>
@@ -138,10 +140,11 @@ function PanelContent({
                     return (
                         <button
                             key={tab.id}
+                            type="button"
                             onClick={() => setActiveTab(tab.id as TabType)}
                             className={cn(
-                                'flex-1 flex flex-col items-center justify-center gap-1 transition-all relative overflow-hidden h-full cursor-pointer',
-                                isActive ? 'text-blue-400' : 'text-white/30 hover:text-white/60'
+                                'flex-1 flex flex-col items-center justify-center gap-1 transition-all relative overflow-hidden h-full cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+                                isActive ? 'text-blue-300' : 'text-white/60 hover:text-white'
                             )}
                         >
                             <Icon className="w-4 h-4" />
@@ -181,8 +184,8 @@ function PanelContent({
                                     whileTap={{ scale: 0.95 }}
                                     onClick={() => toggleSetting('nightMode')}
                                     className={cn(
-                                        'flex flex-col items-center justify-center p-3 rounded-xl border transition-colors',
-                                        nightMode ? 'bg-red-950/40 border-red-500/50 text-red-400 shadow-[0_0_15px_rgba(239,68,68,0.2)]' : 'bg-white/5 border-white/10 text-white/40 hover:bg-white/10 hover:text-white/70'
+                                        'flex flex-col items-center justify-center p-3 rounded-xl border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                                        nightMode ? 'bg-red-950/50 border-red-400/60 text-red-200 shadow-[0_0_15px_rgba(239,68,68,0.2)]' : 'bg-white/5 border-white/10 text-white/65 hover:bg-white/10 hover:text-white'
                                     )}
                                 >
                                     <Moon className="w-5 h-5 mb-1" />
@@ -193,8 +196,8 @@ function PanelContent({
                                     whileTap={{ scale: 0.95 }}
                                     onClick={() => toggleSetting('followTarget')}
                                     className={cn(
-                                        'flex flex-col items-center justify-center p-3 rounded-xl border transition-colors',
-                                        followTarget ? 'bg-blue-500/20 border-blue-400/50 text-blue-300 shadow-[0_0_15px_rgba(59,130,246,0.2)]' : 'bg-white/5 border-white/10 text-white/40 hover:bg-white/10 hover:text-white/70'
+                                        'flex flex-col items-center justify-center p-3 rounded-xl border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                                        followTarget ? 'bg-blue-500/25 border-blue-400/60 text-blue-200 shadow-[0_0_15px_rgba(59,130,246,0.2)]' : 'bg-white/5 border-white/10 text-white/65 hover:bg-white/10 hover:text-white'
                                     )}
                                 >
                                     <Crosshair className="w-5 h-5 mb-1" />
@@ -223,8 +226,8 @@ function PanelContent({
                                         key={key}
                                         onClick={() => toggleSetting(key)}
                                         className={cn(
-                                            'flex flex-col items-center justify-center p-2 rounded-lg transition-all',
-                                            active ? 'bg-white/10 text-white shadow-inner' : 'text-white/30 hover:text-white/60 hover:bg-white/5'
+                                            'flex min-h-11 flex-col items-center justify-center p-2 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                                            active ? 'bg-white/15 text-white shadow-inner' : 'text-white/60 hover:text-white hover:bg-white/10'
                                         )}
                                     >
                                         <Icon className="w-3.5 h-3.5 mb-1 opacity-80" />
@@ -249,10 +252,10 @@ function PanelContent({
                                             onClick={() => setHorizonMode(opt.id)}
                                             aria-pressed={horizonMode === opt.id}
                                             className={cn(
-                                                'rounded-lg border py-1.5 text-[11px] font-bold transition-all cursor-pointer',
+                                                'rounded-lg border min-h-10 py-1.5 text-[11px] font-bold transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                                                 horizonMode === opt.id
-                                                    ? 'border-cyan-400/50 bg-cyan-500/15 text-cyan-200'
-                                                    : 'border-white/5 bg-white/5 text-white/40 hover:bg-white/10 hover:text-white/75'
+                                                    ? 'border-cyan-400/60 bg-cyan-500/20 text-cyan-100'
+                                                    : 'border-white/10 bg-white/5 text-white/65 hover:bg-white/10 hover:text-white'
                                             )}
                                         >
                                             {opt.label}
@@ -273,11 +276,11 @@ function PanelContent({
                                 >
                                     {SKY_CULTURES.map((culture) => <option key={culture.id} value={culture.id}>{culture.name}</option>)}
                                 </select>
-                                <p className="mt-2 text-[11px] leading-relaxed text-white/40">{skyCulture.tradition}</p>
-                                <p className="mt-1 text-[11px] uppercase tracking-wider text-blue-300/55">
+                                <p className="mt-2 text-[11px] leading-relaxed text-white/65">{skyCulture.tradition}</p>
+                                <p className="mt-1 text-[11px] uppercase tracking-wider text-blue-300">
                                     {skyCulture.asterisms.length} asterismos · {skyCulture.region}
                                 </p>
-                                <p className="mt-1 truncate text-[11px] text-white/25" title={skyCulture.sources.join(' · ')}>
+                                <p className="mt-1 truncate text-[11px] text-white/55" title={skyCulture.sources.join(' · ')}>
                                     Fuente: {skyCulture.sources[0]}
                                 </p>
                             </div>
@@ -294,8 +297,8 @@ function PanelContent({
                                         key={key}
                                         onClick={() => toggleSetting(key)}
                                         className={cn(
-                                            'flex flex-col items-center justify-center py-2.5 rounded-lg border transition-all',
-                                            active ? 'bg-cyan-900/30 border-cyan-500/40 text-cyan-300' : 'bg-white/5 border-transparent text-white/30 hover:bg-white/10 hover:text-white/60'
+                                            'flex min-h-11 flex-col items-center justify-center py-2.5 rounded-lg border transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                                            active ? 'bg-cyan-900/40 border-cyan-400/50 text-cyan-200' : 'bg-white/5 border-white/10 text-white/60 hover:bg-white/10 hover:text-white'
                                         )}
                                     >
                                         <Icon className="w-4 h-4 mb-1" />
@@ -310,12 +313,12 @@ function PanelContent({
                         <div className="space-y-3">
                             <div className="flex gap-1 justify-between">
                                 {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((val) => (
-                                    <button key={val} onClick={() => setBortleScale(val)} className={cn("flex-1 py-1.5 rounded-md text-[11px] font-mono transition-all border outline-none cursor-pointer", bortleScale === val ? "bg-blue-500/20 border-blue-500/40 text-blue-400" : "bg-white/5 border-transparent text-white/25 hover:bg-white/10")}>
+                                    <button key={val} type="button" aria-pressed={bortleScale === val} aria-label={`Escala Bortle ${val}`} onClick={() => setBortleScale(val)} className={cn("flex-1 min-h-10 py-1.5 rounded-md text-[11px] font-mono transition-all border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer", bortleScale === val ? "bg-blue-500/25 border-blue-400/60 text-blue-200" : "bg-white/5 border-white/10 text-white/65 hover:bg-white/10")}>
                                         {val}
                                     </button>
                                 ))}
                             </div>
-                            <div className="text-[11px] text-blue-400/60 font-medium uppercase tracking-[0.1em] text-center bg-blue-500/5 py-1 rounded">
+                            <div className="text-[11px] text-blue-300 font-medium uppercase tracking-[0.1em] text-center bg-blue-500/10 py-1 rounded">
                                 {bortleScale <= 2 ? "Cielo Primigenio" : bortleScale <= 4 ? "Rural" : bortleScale <= 6 ? "Suburbano" : "Ciudad Muy Brillante"}
                             </div>
                         </div>
@@ -385,6 +388,9 @@ function PanelContent({
                     </AccordionSection>
                     <AccordionSection title="Privacidad y datos" icon={<ShieldCheck className="w-4 h-4" />} isOpen={privacyOpen} onToggle={() => setPrivacyOpen(!privacyOpen)}>
                         <PrivacyControls />
+                    </AccordionSection>
+                    <AccordionSection title="Créditos y fuentes" icon={<Info className="w-4 h-4" />} isOpen={creditsOpen} onToggle={() => setCreditsOpen(!creditsOpen)}>
+                        <CreditsSection />
                     </AccordionSection>
                 </div>
             </div>
@@ -583,8 +589,9 @@ const LOCAL_DATA_KEYS = [
 ];
 
 function PrivacyControls() {
+    const [confirming, setConfirming] = useState(false);
+
     const clearLocalData = async () => {
-        if (!window.confirm('¿Borrar ajustes, historial, cachés del navegador y diario guardados localmente? Esta acción no se puede deshacer.')) return;
         LOCAL_DATA_KEYS.forEach((key) => window.localStorage.removeItem(key));
         window.sessionStorage.removeItem('cosmos_booted');
         if (typeof caches !== 'undefined') {
@@ -598,12 +605,59 @@ function PrivacyControls() {
         window.location.reload();
     };
     return (
-        <div className="space-y-3 text-[11px] leading-relaxed text-white/45">
-            <p>El diario, los ajustes y el historial se guardan solo en este navegador. Para calcular el relieve local se envían coordenadas redondeadas a 3 decimales (~110 m) a Open-Meteo; las consultas de nombres y catálogos pasan por el servidor hacia sus proveedores.</p>
-            <p>Solo se envía una pregunta a OpenAI cuando utilizas expresamente el Astrónomo IA. No se envía el diario.</p>
-            <button onClick={clearLocalData} className="w-full rounded-lg border border-red-400/25 bg-red-500/10 px-3 py-2 font-bold uppercase tracking-wider text-red-300 hover:bg-red-500/20">
-                Borrar mis datos locales
-            </button>
+        <div className="space-y-3 text-[11px] leading-relaxed text-white/70">
+            <p>El diario, los ajustes y el historial se guardan solo en este navegador. Para calcular el relieve local se envían coordenadas redondeadas a 3 decimales (~110 m) a Open-Meteo; las consultas de nombres y catálogos pasan por el servidor hacia sus proveedores (CDS, ESA Gaia, JPL, CelesTrak).</p>
+            <p>Al usar el Astrónomo IA en modo remoto se envía a OpenAI tu pregunta junto con el contexto del objeto seleccionado, la escala Bortle, la hora y tu ubicación redondeada a 1 decimal (~11 km), con <code className="font-mono text-white/85">store: false</code>. No se envía el diario. Las imágenes DSO y la vista HiPS contactan directamente con ESA/Hubble, Wikimedia Commons y CDS.</p>
+            {!confirming ? (
+                <button
+                    type="button"
+                    onClick={() => setConfirming(true)}
+                    className="w-full min-h-11 rounded-lg border border-red-400/35 bg-red-500/15 px-3 py-2 font-bold uppercase tracking-wider text-red-200 hover:bg-red-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                    Borrar mis datos locales
+                </button>
+            ) : (
+                <div role="alertdialog" aria-label="Confirmar borrado de datos locales" className="space-y-2 rounded-lg border border-red-400/40 bg-red-950/40 p-3">
+                    <p className="text-[11px] text-red-100">¿Seguro? Se eliminarán ajustes, historial, cachés del navegador y diario locales. No afecta a copias externas descargadas (CSV/PNG).</p>
+                    <div className="flex gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setConfirming(false)}
+                            className="flex-1 min-h-11 rounded-lg border border-white/15 bg-white/10 px-3 py-2 font-bold text-white hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                            Cancelar
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => { void clearLocalData(); }}
+                            className="flex-1 min-h-11 rounded-lg border border-red-400/50 bg-red-600/80 px-3 py-2 font-bold text-white hover:bg-red-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                            Sí, borrar
+                        </button>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}
+
+const UNIQUE_DSO_CREDITS = Array.from(
+    new Set(Object.values(DSO_IMAGES).map((entry) => entry.credit).filter(Boolean))
+).sort((a, b) => a.localeCompare(b, 'es'));
+
+function CreditsSection() {
+    return (
+        <div className="space-y-2.5 text-[11px] leading-relaxed text-white/70">
+            <p><strong className="text-white">Texturas planetarias:</strong> Solar System Scope (CC BY 4.0), basadas en datos de NASA.</p>
+            <p><strong className="text-white">Catálogo NGC/IC (3.987 objetos):</strong> OpenNGC — Mattia Verga y colaboradores (CC BY-SA 4.0).</p>
+            <p><strong className="text-white">Estrellas Hipparcos (14.211):</strong> ESA Hipparcos I/239 (VizieR).</p>
+            <p><strong className="text-white">Constelaciones (88) y límites IAU:</strong> Delporte / Barbier / IAU.</p>
+            <p><strong className="text-white">Relieve de horizonte:</strong> Copernicus DEM GLO-90 vía Open-Meteo.</p>
+            <p><strong className="text-white">Cálculos y efemérides:</strong> astronomy-engine, satellite.js, CelesTrak, AMSAT, JPL SBDB, CDS Sesame/Aladin Lite y ESA Gaia DR3.</p>
+            <div>
+                <p className="font-semibold text-white mb-1">Créditos fotográficos DSO ({UNIQUE_DSO_CREDITS.length}):</p>
+                <p className="text-white/60">{UNIQUE_DSO_CREDITS.join(' · ')}</p>
+            </div>
         </div>
     );
 }

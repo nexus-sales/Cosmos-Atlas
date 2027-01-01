@@ -516,10 +516,20 @@ export default function AIAstronoma() {
             const data = await res.json() as {
                 answer?: string;
                 source?: 'openai' | 'local';
+                warning?: string;
                 error?: string;
             };
             if (!res.ok || !data.answer) {
                 throw new Error(data.error || 'No se pudo consultar la IA astronómica');
+            }
+            if (astronomerMode === 'openai' && data.warning) {
+                setChatError(
+                    data.warning === 'truncated'
+                        ? 'La respuesta se acortó por límite de longitud.'
+                        : data.warning === 'daily cap reached'
+                            ? 'Límite diario remoto alcanzado; usando respuesta local.'
+                            : 'El asistente remoto no respondió; se muestra la respuesta local.'
+                );
             }
             setChatMessages((prev) => [...prev, {
                 role: 'assistant',
@@ -657,9 +667,9 @@ export default function AIAstronoma() {
                         <div className="mb-3 flex items-center justify-between gap-3">
                             <div className="min-w-0">
                                 <div className="text-[11px] font-bold uppercase tracking-widest text-cyan-300">
-                                    Consulta Astronomica
+                                    Consulta Astronómica
                                 </div>
-                                <div className="truncate font-mono text-[11px] text-white/35">
+                                <div className="truncate font-mono text-[11px] text-white/60">
                                     {brief?.title || selected?.name || targetedObject?.name || 'Contexto del cielo actual'}
                                 </div>
                             </div>
@@ -670,10 +680,10 @@ export default function AIAstronoma() {
                                         type="button"
                                         onClick={() => setAstronomerMode(mode)}
                                         className={cn(
-                                            'rounded-full px-2 py-1 text-[11px] font-bold uppercase tracking-widest transition-colors',
+                                            'rounded-full px-2.5 min-h-8 py-1 text-[11px] font-bold uppercase tracking-widest transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                                             astronomerMode === mode
-                                                ? 'bg-cyan-400/18 text-cyan-100'
-                                                : 'text-white/30 hover:text-white/60'
+                                                ? 'bg-cyan-400/25 text-cyan-100'
+                                                : 'text-white/60 hover:text-white'
                                         )}
                                         {...(astronomerMode === mode ? { 'aria-pressed': true } : { 'aria-pressed': false })}
                                     >
@@ -682,8 +692,9 @@ export default function AIAstronoma() {
                                 ))}
                             </div>
                             <button
+                                type="button"
                                 onClick={() => setChatOpen(false)}
-                                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/10 text-white/35 hover:bg-white/10 hover:text-white/70"
+                                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/15 text-white/70 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                 aria-label="Cerrar consulta astronómica"
                             >
                                 <X className="h-4.5 w-4.5" />
@@ -694,8 +705,8 @@ export default function AIAstronoma() {
                             {chatMessages.length === 0 && (
                                 <div className="atlas-card rounded-xl px-3 py-3 text-[11px] leading-relaxed text-white/55">
                                     {astronomerMode === 'openai'
-                                        ? 'Modo IA real: razonamiento remoto con el contexto actual del cielo, más rico y flexible.'
-                                        : 'Modo local: respuestas instantaneas sin gastar API, utiles si hay limite, cortes o quieres ahorrar credito.'}
+                                        ? 'Modo IA real: envía tu pregunta y el contexto celeste redondeado (~11 km) a OpenAI con store: false.'
+                                        : 'Modo local: respuestas instantáneas sin enviar datos ni gastar API.'}
                                 </div>
                             )}
                             {chatMessages.map((item, idx) => (
@@ -710,16 +721,16 @@ export default function AIAstronoma() {
                                 >
                                     <p className="whitespace-pre-wrap">{item.text}</p>
                                     {item.role === 'assistant' && item.source && (
-                                        <div className="mt-2 border-t border-white/5 pt-1.5 font-mono text-[11px] uppercase tracking-widest text-white/25">
+                                        <div className="mt-2 border-t border-white/10 pt-1.5 font-mono text-[11px] uppercase tracking-widest text-white/55">
                                             {item.source === 'openai' ? 'Respuesta IA' : 'Respuesta local'}
                                         </div>
                                     )}
                                 </div>
                             ))}
                             {chatLoading && (
-                                <div className="mr-8 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.05] px-3 py-2 text-[11px] text-white/50">
-                                    <Loader2 className="h-3.5 w-3.5 animate-spin text-cyan-300" />
-                                    Analizando contexto astronomico...
+                                <div className="mr-8 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.05] px-3 py-2 text-[11px] text-white/65">
+                                    <Loader2 className="h-3.5 w-3.5 motion-reduce:animate-none animate-spin text-cyan-300" />
+                                    Analizando contexto astronómico...
                                 </div>
                             )}
                             <div ref={chatEndRef} />
@@ -749,13 +760,13 @@ export default function AIAstronoma() {
                                 value={question}
                                 onChange={(e) => setQuestion(e.target.value)}
                                 maxLength={600}
-                                placeholder={kidsMode ? 'Pregunta como si tuvieras entre 8 y 14...' : 'Pregunta sobre el objeto o la observacion...'}
-                                className="min-w-0 flex-1 rounded-xl border border-white/10 bg-white/[0.06] px-3 py-2 text-[11px] text-white/80 outline-none placeholder:text-white/25 focus:border-cyan-400/35"
+                                placeholder={kidsMode ? 'Pregunta como si tuvieras entre 8 y 14...' : 'Pregunta sobre el objeto o la observación...'}
+                                className="min-w-0 flex-1 rounded-xl border border-white/15 bg-white/[0.06] px-3 py-2.5 text-[11px] text-white placeholder:text-white/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:border-cyan-400/50"
                             />
                             <button
                                 type="submit"
                                 disabled={chatLoading || question.trim().length < 2}
-                                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-cyan-400/30 bg-cyan-500/15 text-cyan-100 transition-colors hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-45"
+                                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-cyan-400/35 bg-cyan-500/20 text-cyan-100 transition-colors hover:bg-cyan-500/30 disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                 aria-label="Enviar pregunta"
                             >
                                 {chatLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
@@ -770,7 +781,8 @@ export default function AIAstronoma() {
 
             <AnimatePresence>
                 {showBubble && message && !chatOpen && (!brief || brief === currentBrief) && (
-                    <motion.div
+                    <motion.button
+                        type="button"
                         initial={{ opacity: 0, scale: 0.8, y: 10 }}
                         animate={{ opacity: 1, scale: 1, y: 0 }}
                         exit={{ opacity: 0, scale: 0.8, y: 10 }}
@@ -780,8 +792,9 @@ export default function AIAstronoma() {
                             synthRef.current?.cancel();
                             setIsSpeaking(false);
                         }}
+                        aria-label="Cerrar aviso del asistente astronómico"
                         className={cn(
-                            'atlas-panel pointer-events-auto w-[min(360px,calc(100vw-2rem))] max-h-[calc(100dvh-15rem)] overflow-y-auto md:max-w-[calc(50vw-9rem)] cursor-pointer rounded-2xl rounded-br-none !border-cyan-500/30 p-4 transition-transform active:scale-95',
+                            'atlas-panel pointer-events-auto text-left w-[min(360px,calc(100vw-2rem))] max-h-[calc(100dvh-15rem)] overflow-y-auto md:max-w-[calc(50vw-9rem)] cursor-pointer rounded-2xl rounded-br-none !border-cyan-500/30 p-4 transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                             // La ficha inferior ya muestra el objeto en móvil. El resto de avisos deja libre el zoom.
                             selected ? 'max-md:hidden' : 'max-md:mr-12 max-md:max-w-[calc(100vw-5rem)]'
                         )}
@@ -789,11 +802,11 @@ export default function AIAstronoma() {
                         <div className="flex items-start gap-3">
                             <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-400" />
                             <div className="flex-1">
-                                <span className="block text-[11px] font-bold uppercase tracking-widest text-cyan-400">
-                                    Asistente Astronomico
+                                <span className="block text-[11px] font-bold uppercase tracking-widest text-cyan-300">
+                                    Asistente Astronómico
                                 </span>
                                 {brief && (
-                                    <span className="mt-1 block truncate font-mono text-[11px] text-white/35">
+                                    <span className="mt-1 block truncate font-mono text-[11px] text-white/60">
                                         {brief.subtitle}
                                     </span>
                                 )}
@@ -843,10 +856,10 @@ export default function AIAstronoma() {
                             </>
                         )}
 
-                        <div className="mt-2 flex justify-end border-t border-white/5 pt-2">
-                            <span className="text-[11px] font-bold uppercase tracking-widest text-white/20">Cerrar</span>
+                        <div className="mt-2 flex justify-end border-t border-white/10 pt-2">
+                            <span className="text-[11px] font-bold uppercase tracking-widest text-white/60">Cerrar</span>
                         </div>
-                    </motion.div>
+                    </motion.button>
                 )}
             </AnimatePresence>
 

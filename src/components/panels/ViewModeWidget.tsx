@@ -161,25 +161,26 @@ export default function ViewModeWidget() {
                     : !isSupported
                         ? 'Este dispositivo no soporta giroscopio.'
                         : needsCalibration
-                            ? `Deriva magnetica detectada (jitter ${jitter}°)`
+                            ? `Deriva magnética detectada (jitter ${jitter}°)`
                             : followOrientation
-                                ? 'TRACKING GYRO: OK'
+                                ? 'Giroscopio activo'
                                 : permission === 'denied'
                                     ? 'Permiso denegado: activa sensores en el navegador'
                                     : 'Modo manual activo';
 
-    const methodText = followOrientation ? 'Metodo: giroscopio' : 'Metodo: manual';
+    const methodText = followOrientation ? 'Método: giroscopio' : 'Método: manual';
 
     // ── Chip colapsado ─────────────────────────────────────────────────────────
     if (collapsed) {
         return (
             <button
+                type="button"
                 onClick={() => { 
                     setCollapsed(false);
                     scheduleCollapse(8000); // Si no hacen nada en 8s, se oculta de nuevo
                 }}
                 className={cn(
-                    'fixed bottom-20 right-4 z-[80] flex items-center gap-2 px-3 py-2 rounded-full border glass-blur-heavy shadow-xl transition-all active:scale-95 pointer-events-auto md:bottom-6',
+                    'fixed bottom-20 right-4 z-[80] flex min-h-11 items-center gap-2 px-4 py-2 rounded-full border glass-blur-heavy shadow-xl transition-all active:scale-95 pointer-events-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:bottom-6',
                     // En escritorio el panel lateral mide 52 px plegado y 340 px abierto: no taparlo.
                     sidebarOpen ? 'hidden md:flex md:right-[356px]' : 'md:right-[68px]',
                     viewMode === 'camera'
@@ -204,26 +205,30 @@ export default function ViewModeWidget() {
             'fixed bottom-28 right-4 z-[80] flex flex-col items-end gap-3 pointer-events-none transition-[right] md:bottom-6',
             sidebarOpen ? 'hidden md:flex md:right-[356px]' : 'md:right-[68px]'
         )}>
-            <div className="flex bg-black/60 glass-blur-heavy border border-white/10 rounded-full p-1.5 shadow-2xl pointer-events-auto">
+            <div className="flex bg-black/75 glass-blur-heavy border border-white/15 rounded-full p-1 shadow-2xl pointer-events-auto">
                 <button
+                    type="button"
                     onClick={handleActivateVaultMode}
+                    aria-pressed={viewMode === 'vault'}
                     className={cn(
-                        'flex items-center gap-2 px-4 py-2 rounded-full text-[11px] font-bold tracking-widest transition-all',
+                        'flex min-h-11 items-center gap-2 px-4 py-2 rounded-full text-[11px] font-bold tracking-widest transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                         viewMode === 'vault'
-                            ? 'bg-blue-600/80 text-white shadow-[0_0_15px_rgba(37,99,235,0.4)]'
-                            : 'text-white/40 hover:text-white/70'
+                            ? 'bg-blue-600 text-white shadow-[0_0_15px_rgba(37,99,235,0.4)]'
+                            : 'text-white/70 hover:text-white'
                     )}
                 >
                     <MapIcon className="w-3.5 h-3.5" />
                     BÓVEDA
                 </button>
                 <button
+                    type="button"
                     onClick={handleActivateCameraMode}
+                    aria-pressed={viewMode === 'camera'}
                     className={cn(
-                        'flex items-center gap-2 px-4 py-2 rounded-full text-[11px] font-bold tracking-widest transition-all',
+                        'flex min-h-11 items-center gap-2 px-4 py-2 rounded-full text-[11px] font-bold tracking-widest transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                         viewMode === 'camera'
-                            ? 'bg-cyan-500/80 text-white shadow-[0_0_15px_rgba(34,211,238,0.35)]'
-                            : 'text-white/40 hover:text-white/70'
+                            ? 'bg-cyan-400 text-slate-950 shadow-[0_0_15px_rgba(34,211,238,0.35)]'
+                            : 'text-white/70 hover:text-white'
                     )}
                 >
                     <Camera className="w-3.5 h-3.5" />
@@ -232,31 +237,33 @@ export default function ViewModeWidget() {
             </div>
 
             {isSupported && (
-                <div
+                <button
+                    type="button"
+                    aria-pressed={followOrientation}
                     onClick={() => { void toggleGyro(); }}
                     className={cn(
-                        'atlas-card animate-in fade-in slide-in-from-right-4 duration-500 flex items-center gap-3 rounded-2xl px-4 py-3 pointer-events-auto cursor-pointer transition-all active:scale-95',
-                        followOrientation ? 'border-cyan-500/40 bg-cyan-500/10' : 'border-white/5 bg-black/40 opacity-70'
+                        'atlas-card animate-in fade-in slide-in-from-right-4 duration-500 flex min-h-11 items-center gap-3 rounded-2xl px-4 py-3 text-left pointer-events-auto cursor-pointer transition-all active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                        followOrientation ? 'border-cyan-500/40 bg-cyan-500/10' : 'border-white/10 bg-black/60 opacity-90'
                     )}
                 >
                     <div className="relative">
                         <Aperture className={cn(
                             'w-4 h-4 transition-colors',
-                            followOrientation ? 'text-cyan-300 animate-[spin_4s_linear_infinite]' : 'text-white/30'
+                            followOrientation ? 'text-cyan-300 motion-reduce:animate-none animate-[spin_4s_linear_infinite]' : 'text-white/60'
                         )} />
                         {followOrientation && <div className="absolute inset-0 bg-cyan-300/20 blur-md rounded-full" />}
                     </div>
                     <div className="flex flex-col">
                         <span className={cn(
                             'text-[11px] font-bold tracking-[0.2em] uppercase leading-none mb-1',
-                            followOrientation ? 'text-cyan-100' : 'text-white/40'
+                            followOrientation ? 'text-cyan-100' : 'text-white/70'
                         )}>
                             {followOrientation ? 'Giroscopio Activo' : 'Giroscopio Apagado'}
                         </span>
-                        <span className="text-[11px] text-white/50 font-mono">{arStatusText}</span>
-                        <span className="text-[11px] text-white/35 font-mono mt-1">{methodText}</span>
+                        <span className="text-[11px] text-white/70 font-mono">{arStatusText}</span>
+                        <span className="text-[11px] text-white/60 font-mono mt-1">{methodText}</span>
                     </div>
-                </div>
+                </button>
             )}
 
             {showCalibrationCard && (

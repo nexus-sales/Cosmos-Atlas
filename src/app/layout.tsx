@@ -12,9 +12,13 @@ import ServiceWorkerRegistration from "@/components/ServiceWorkerRegistration";
 // horneado en las etiquetas <script> nunca coincide con el nonce de la cabecera
 // CSP de cada visita real -- el navegador bloquea todos los scripts, siempre.
 // Forzar renderizado dinamico genera un nonce fresco y consistente en cada
-// request. Sin coste real aqui: toda la app es 'use client', no hay contenido
-// server-side que perder al dejar de ser estatica.
+// request.
 export const dynamic = 'force-dynamic';
+
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, '');
+const TITLE = "Cosmos Atlas — Planetario 3D interactivo y guía del cielo";
+const DESCRIPTION =
+  "Planetario interactivo 3D en tiempo real con 14.211 estrellas Hipparcos, 88 constelaciones IAU, 3.987 objetos NGC/IC, efemérides, satélites, modo AR y guía astronómica.";
 
 export const viewport: Viewport = {
   themeColor: "#020611",
@@ -27,8 +31,22 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "Cosmos Atlas",
-  description: "Planetario interactivo 3D en tiempo real. Boveda celeste precisa con estrellas, planetas, constelaciones y la Via Lactea.",
+  ...(SITE_URL ? { metadataBase: new URL(SITE_URL) } : {}),
+  title: TITLE,
+  description: DESCRIPTION,
+  alternates: SITE_URL ? { canonical: '/' } : undefined,
+  openGraph: {
+    type: 'website',
+    locale: 'es_ES',
+    title: TITLE,
+    description: DESCRIPTION,
+    siteName: 'Cosmos Atlas',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: TITLE,
+    description: DESCRIPTION,
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",

@@ -74,8 +74,8 @@ export default function ObjectInfoTab({ onGoToGuide }: { onGoToGuide?: () => voi
                     <MousePointer2 className="h-6 w-6 text-white/30" />
                 </div>
                 <div className="space-y-1">
-                    <div className="text-[11px] font-mono uppercase tracking-[0.25em] text-white/40">Sin selección</div>
-                    <div className="text-[11px] font-mono text-white/25 leading-relaxed">
+                    <div className="text-[11px] font-mono uppercase tracking-[0.25em] text-white/65">Sin selección</div>
+                    <div className="text-[11px] font-mono text-white/55 leading-relaxed">
                         Haz clic en cualquier estrella, planeta<br />u objeto en el mapa del cielo
                     </div>
                 </div>
@@ -97,23 +97,29 @@ export default function ObjectInfoTab({ onGoToGuide }: { onGoToGuide?: () => voi
             <div className="object-card relative overflow-hidden rounded-xl border bg-white/[0.03] p-5">
                 <div className="absolute bottom-3 right-3 z-10 flex gap-2">
                     <button
+                        type="button"
                         onClick={() => toggleFavorite(id)}
-                        className={`flex h-8 w-8 items-center justify-center rounded-full border transition-all duration-300 ${
-                            isFavorite ? 'border-red-500/50 bg-red-500/20 shadow-[0_0_10px_rgba(239,68,68,0.2)]' : 'border-white/10 bg-white/5 hover:bg-white/10'
+                        aria-label={isFavorite ? 'Quitar de favoritos' : 'Añadir a favoritos'}
+                        aria-pressed={isFavorite}
+                        className={`flex h-10 w-10 items-center justify-center rounded-full border transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                            isFavorite ? 'border-red-500/50 bg-red-500/20 shadow-[0_0_10px_rgba(239,68,68,0.2)]' : 'border-white/15 bg-white/5 hover:bg-white/10'
                         }`}
                         title={isFavorite ? 'Quitar de favoritos' : 'Añadir a favoritos'}
                     >
-                        <Heart className={`h-3.5 w-3.5 ${isFavorite ? 'fill-red-500 text-red-500' : 'text-white/40'}`} />
+                        <Heart className={`h-4 w-4 ${isFavorite ? 'fill-red-400 text-red-400' : 'text-white/70'}`} />
                     </button>
 
                     <button
+                        type="button"
                         onClick={() => setTargetedObject(isTargeted ? null : selected)}
-                        className={`flex h-8 w-8 items-center justify-center rounded-full border transition-all duration-500 ${
-                            isTargeted ? 'border-[#00f2ff] bg-[#00f2ff] shadow-[0_0_15px_rgba(0,242,255,0.4)]' : 'border-white/10 bg-white/5 hover:bg-white/10'
+                        aria-label={isTargeted ? 'Dejar de seguir' : 'Seguir con telescopio'}
+                        aria-pressed={isTargeted}
+                        className={`flex h-10 w-10 items-center justify-center rounded-full border transition-all duration-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                            isTargeted ? 'border-[#00f2ff] bg-[#00f2ff] shadow-[0_0_15px_rgba(0,242,255,0.4)]' : 'border-white/15 bg-white/5 hover:bg-white/10'
                         }`}
                         title={isTargeted ? 'Dejar de seguir' : 'Seguir con telescopio'}
                     >
-                        <Navigation className={`h-3.5 w-3.5 ${isTargeted ? 'fill-black text-black' : 'text-white/40'}`} />
+                        <Navigation className={`h-4 w-4 ${isTargeted ? 'fill-black text-black' : 'text-white/70'}`} />
                     </button>
                 </div>
 
@@ -129,14 +135,16 @@ export default function ObjectInfoTab({ onGoToGuide }: { onGoToGuide?: () => voi
                             {isVisible ? '▲ VISIBLE' : '▽ OCULTO'}
                         </span>
                         <button
+                            type="button"
                             onClick={() => {
                                 setSelectedObject(null);
                                 setTargetedObject(null);
                             }}
-                            className="flex h-5 w-5 items-center justify-center rounded-full border border-white/10 bg-white/5 text-white/40 hover:border-red-500/40 hover:bg-red-500/20 hover:text-red-400 transition-all cursor-pointer"
+                            aria-label="Desmarcar objeto"
+                            className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/5 text-white/70 hover:border-red-500/40 hover:bg-red-500/20 hover:text-red-300 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             title="Desmarcar objeto"
                         >
-                            <X className="h-3 w-3" />
+                            <X className="h-3.5 w-3.5" />
                         </button>
                     </div>
                 </div>
@@ -211,14 +219,14 @@ export default function ObjectInfoTab({ onGoToGuide }: { onGoToGuide?: () => voi
 
                         <div className="mb-3 grid grid-cols-2 gap-3">
                             <div>
-                                <div className="mb-1 text-[11px] uppercase tracking-wider text-white/20">Altitud</div>
-                                <div className={`text-base font-bold font-mono ${isVisible ? 'text-green-400' : 'text-white/40'}`}>
+                                <div className="mb-1 text-[11px] uppercase tracking-wider text-white/55">Altitud</div>
+                                <div className={`text-base font-bold font-mono ${isVisible ? 'text-green-300' : 'text-white/65'}`}>
                                     {coords.alt.toFixed(1)}°
                                 </div>
                             </div>
                             <div>
-                                <div className="mb-1 text-[11px] uppercase tracking-wider text-white/20">Azimut</div>
-                                <div className="text-base font-bold font-mono text-white/70">
+                                <div className="mb-1 text-[11px] uppercase tracking-wider text-white/55">Azimut</div>
+                                <div className="text-base font-bold font-mono text-white/85">
                                     {coords.az.toFixed(1)}°
                                 </div>
                             </div>
@@ -264,8 +272,8 @@ export default function ObjectInfoTab({ onGoToGuide }: { onGoToGuide?: () => voi
             {kidsMode && selected && (
                 <div className="animate-in rounded-xl border-2 border-yellow-400/40 bg-gradient-to-br from-yellow-400/20 to-orange-500/10 p-5 shadow-[0_0_20px_rgba(250,204,21,0.15)] bounce-in duration-500">
                     <div className="mb-3 flex w-fit items-center gap-2 rounded-full border border-yellow-500/30 bg-black/20 px-3 py-1.5">
-                        <Rocket className="h-4 w-4 animate-bounce text-yellow-400" />
-                        <span className="text-[11px] font-black uppercase tracking-widest text-yellow-400">¡Dato Espacial!</span>
+                        <Rocket className="h-4 w-4 text-yellow-300" />
+                        <span className="text-[11px] font-black uppercase tracking-widest text-yellow-300">¡Dato Espacial!</span>
                     </div>
                     <p className="text-[14px] font-semibold leading-relaxed text-white/90 drop-shadow-md">
                         {getKidFact(selected.name, isStar, isPlanet)}
@@ -291,7 +299,7 @@ function MetricCard({ label, value, sub, color, icon }: {
                 <span className="text-[11px] font-bold uppercase tracking-wider">{label}</span>
             </div>
             <div className="text-lg font-bold font-mono text-white/90">{value}</div>
-            <div className="text-[11px] font-mono text-white/30">{sub}</div>
+            <div className="text-[11px] font-mono text-white/60">{sub}</div>
         </div>
     );
 }
@@ -299,8 +307,8 @@ function MetricCard({ label, value, sub, color, icon }: {
 function InfoBlock({ title, text }: { title: string; text: string }) {
     return (
         <div>
-            <div className="mb-1 text-[11px] uppercase tracking-wider text-white/20">{title}</div>
-            <p className="text-[11px] leading-relaxed text-white/65 min-h-[30px]">
+            <div className="mb-1 text-[11px] uppercase tracking-wider text-white/55">{title}</div>
+            <p className="text-[11px] leading-relaxed text-white/75 min-h-[30px]">
                 {text}
             </p>
         </div>
@@ -310,8 +318,8 @@ function InfoBlock({ title, text }: { title: string; text: string }) {
 function DataPoint({ label, value }: { label: string; value: string }) {
     return (
         <div>
-            <div className="mb-1 text-[11px] uppercase tracking-wider text-white/20">{label}</div>
-            <div className="text-[11px] font-mono text-white/70">{value}</div>
+            <div className="mb-1 text-[11px] uppercase tracking-wider text-white/55">{label}</div>
+            <div className="text-[11px] font-mono text-white/85">{value}</div>
         </div>
     );
 }

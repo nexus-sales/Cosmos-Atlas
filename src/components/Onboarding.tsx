@@ -19,41 +19,41 @@ const STEPS: Step[] = [
     {
         icon: <Star className="w-8 h-8" />,
         title: 'Bienvenido a Cosmos Atlas',
-        body: 'Tu observatorio virtual 3D. Explora el cielo nocturno con la precisión de un astrónomo profesional y la belleza de una experiencia premium.',
-        hint: 'Arrastra el cielo para rotar · Pincha/rueda para hacer zoom',
-        accent: 'text-blue-400',
+        body: 'Tu planetario interactivo 3D. Explora el cielo nocturno con 14.211 estrellas Hipparcos, 88 constelaciones IAU y 3.987 objetos NGC/IC desde tu ubicación. Uso orientativo y divulgativo.',
+        hint: 'Arrastra el cielo para rotar · Pincha o rueda para hacer zoom',
+        accent: 'text-blue-300',
         bg: 'from-blue-900/30 to-transparent',
     },
     {
         icon: <Search className="w-8 h-8" />,
         title: 'Descubre el Universo',
-        body: 'Toca cualquier estrella, planeta o nebulosa para obtener información detallada. Usa la barra de búsqueda para encontrar cualquier objeto celeste por nombre.',
+        body: 'Toca cualquier estrella, planeta o nebulosa para obtener información detallada. Usa la barra de búsqueda para encontrar objetos celestes locales o consultar SIMBAD.',
         hint: 'Prueba buscar "M42" o "Andrómeda"',
-        accent: 'text-purple-400',
+        accent: 'text-purple-300',
         bg: 'from-purple-900/30 to-transparent',
     },
     {
         icon: <Layers className="w-8 h-8" />,
         title: 'Capas y Ajustes',
-        body: 'Activa constelaciones, la Vía Láctea, satélites en tiempo real y el modo nocturno. Ajusta la contaminación lumínica con la escala Bortle para simular tu cielo local.',
-        hint: 'Abre el panel lateral → "Capas del Cielo"',
-        accent: 'text-emerald-400',
+        body: 'Activa constelaciones, la Vía Láctea, cometas, satélites y el modo nocturno. Ajusta la contaminación lumínica con la escala Bortle para simular tu cielo local.',
+        hint: 'Abre el panel lateral → "Control Center (Capas)"',
+        accent: 'text-emerald-300',
         bg: 'from-emerald-900/30 to-transparent',
     },
     {
         icon: <Clock className="w-8 h-8" />,
         title: 'Viaja en el Tiempo',
-        body: 'Usa el control de tiempo para ver el cielo de cualquier fecha: pasado o futuro. Observa eclipses, lluvias de meteoros y posiciones planetarias históricas.',
-        hint: 'Pulsa el botón "Tiempo Real" en la parte inferior',
-        accent: 'text-amber-400',
+        body: 'Usa el control de tiempo para explorar el cielo de −10 a +10 años respecto a hoy. Consulta efemérides planetarias, cometas y lluvias de meteoros.',
+        hint: 'Escritorio: "Tiempo Real" abajo · Móvil: botón "Tiempo"',
+        accent: 'text-amber-300',
         bg: 'from-amber-900/30 to-transparent',
     },
     {
         icon: <Camera className="w-8 h-8" />,
         title: 'Modo Cámara AR',
-        body: 'Activa la cámara trasera y apunta tu teléfono al cielo. Cosmos Atlas superpone en tiempo real constelaciones, planetas y satélites sobre lo que ves, con precisión de brújula y giroscopio.',
-        hint: 'Botón AR (escudo) en la cabecera, o el selector BÓVEDA · CÁMARA en la esquina inferior derecha',
-        accent: 'text-sky-400',
+        body: 'Activa la cámara trasera y apunta tu teléfono al cielo. Cosmos Atlas superpone constelaciones, planetas y satélites apoyado en brújula y giroscopio (requiere calibración y puede haber deriva magnética).',
+        hint: 'Botón AR en la cabecera, o el selector BÓVEDA · CÁMARA',
+        accent: 'text-sky-300',
         bg: 'from-sky-900/30 to-transparent',
     },
 ];
@@ -96,29 +96,36 @@ export default function Onboarding() {
 
                     {/* Skip button */}
                     <button
+                        type="button"
                         onClick={finish}
                         aria-label="Saltar introducción"
-                        className="absolute top-4 right-4 z-20 w-8 h-8 flex items-center justify-center rounded-full text-white/40 hover:text-white/80 hover:bg-white/10 transition-colors cursor-pointer"
+                        className="absolute top-3 right-3 z-20 w-11 h-11 flex items-center justify-center rounded-full text-white/65 hover:text-white hover:bg-white/10 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
-                        <X className="w-4 h-4" />
+                        <X className="w-5 h-5" />
                     </button>
 
                     {/* Content */}
-                    <div className="relative z-10 p-8 pt-10">
+                    <div className="relative z-10 p-8 pt-8">
                         {/* Step indicators — pr-10 evita solape con el botón de cierre */}
-                        <div className="flex gap-1.5 mb-8 pr-10" role="tablist" aria-label="Pasos de introducción">
+                        <div className="flex gap-1.5 mb-6 pr-10" role="tablist" aria-label="Pasos de introducción">
                             {STEPS.map((_, i) => (
                                 <button
                                     key={i}
+                                    type="button"
                                     role="tab"
                                     aria-selected={i === step}
                                     aria-label={`Paso ${i + 1} de ${STEPS.length}`}
                                     onClick={() => setStep(i)}
-                                    className={cn(
-                                        'h-1 rounded-full transition-all duration-300 cursor-pointer',
-                                        i === step ? 'flex-1 bg-blue-500' : 'w-4 bg-white/15 hover:bg-white/30'
-                                    )}
-                                />
+                                    className="group flex min-h-11 items-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded px-0.5"
+                                    style={{ flex: i === step ? 1 : '0 0 auto' }}
+                                >
+                                    <span
+                                        className={cn(
+                                            'block h-1.5 rounded-full transition-all duration-300',
+                                            i === step ? 'w-full bg-blue-400' : 'w-6 bg-white/30 group-hover:bg-white/55'
+                                        )}
+                                    />
+                                </button>
                             ))}
                         </div>
 
@@ -136,23 +143,24 @@ export default function Onboarding() {
                         </p>
 
                         {/* Hint */}
-                        <div className="flex items-center gap-2 px-3 py-2.5 rounded-xl bg-white/[0.04] border border-white/[0.06] mb-8">
-                            <span className="text-[11px] font-bold tracking-widest uppercase text-white/25">Tip</span>
-                            <span className="text-[11px] text-white/50 font-mono">{current.hint}</span>
+                        <div className="flex items-center gap-2 px-3 py-2.5 rounded-xl bg-white/[0.04] border border-white/10 mb-8">
+                            <span className="text-[11px] font-bold tracking-widest uppercase text-white/55">Tip</span>
+                            <span className="text-[11px] text-white/75 font-mono">{current.hint}</span>
                         </div>
 
                         {/* Actions */}
                         <div className="flex items-center justify-between">
-                            <span className="text-[11px] text-white/20 font-mono tabular-nums">
+                            <span className="text-[11px] text-white/55 font-mono tabular-nums">
                                 {step + 1} / {STEPS.length}
                             </span>
                             <button
+                                type="button"
                                 onClick={next}
                                 className={cn(
-                                    'flex items-center gap-2 px-5 py-2.5 rounded-xl font-bold text-[13px] tracking-wide transition-all cursor-pointer',
+                                    'flex min-h-11 items-center gap-2 px-5 py-2.5 rounded-xl font-bold text-[13px] tracking-wide transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                                     isLast
                                         ? 'bg-blue-600 hover:bg-blue-500 text-white shadow-[0_0_24px_rgba(59,130,246,0.35)]'
-                                        : 'bg-white/8 hover:bg-white/15 text-white border border-white/10'
+                                        : 'bg-white/10 hover:bg-white/20 text-white border border-white/15'
                                 )}
                                 aria-label={isLast ? 'Comenzar a explorar' : 'Siguiente paso'}
                             >

@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Clock, X, Camera as CameraIcon } from 'lucide-react';
+import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
+import { Clock, X, Camera as CameraIcon, LocateFixed } from 'lucide-react';
 import { SkyTrackHost } from '@/components/panels/SkyTrack';
 import SkyCanvas from '@/components/sky-map/SkyCanvas';
 import Header from '@/components/panels/Header';
@@ -38,11 +38,12 @@ function detectQualityTier(): 'high' | 'medium' | 'low' {
  * Chip inferior-izquierdo que abre un tray con viaje temporal y captura.
  * El toggle AR (ViewModeWidget) vive en el lado derecho — este es su simétrico.
  */
-function MobileToolbar() {
+function MobileToolbar({ onRequestLocation }: { onRequestLocation?: () => void }) {
   const [open, setOpen] = useState(false);
   const [captureError, setCaptureError] = useState<string | null>(null);
   const sidebarOpen = useAppStore((state) => state.sidebarOpen);
   const selectedObject = useAppStore((state) => state.selectedObject);
+  const geolocation = useAppStore((state) => state.geolocation);
 
   if (sidebarOpen || selectedObject) return null;
 
@@ -74,10 +75,10 @@ function MobileToolbar() {
         aria-label="Herramientas"
         aria-expanded={open ? 'true' : 'false'}
         className={cn(
-          'fixed bottom-20 left-4 z-[80] flex items-center gap-2 px-3 py-2 rounded-full border glass-blur-heavy shadow-xl transition-all active:scale-95 pointer-events-auto',
+          'fixed bottom-20 left-4 z-[80] flex min-h-11 items-center gap-2 px-4 py-2 rounded-full border glass-blur-heavy shadow-xl transition-all active:scale-95 pointer-events-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
           open
-            ? 'bg-blue-600/20 border-blue-500/40 text-blue-300'
-            : 'bg-black/60 border-white/10 text-white/50'
+            ? 'bg-blue-600/20 border-blue-500/40 text-blue-200'
+            : 'bg-black/70 border-white/15 text-white/75'
         )}
       >
         <Clock className="w-3.5 h-3.5" />
@@ -96,17 +97,17 @@ function MobileToolbar() {
             className="fixed inset-x-0 bottom-0 z-[85] bg-black/95 backdrop-blur-xl border-t border-white/10 rounded-t-2xl pointer-events-auto pb-[env(safe-area-inset-bottom,0px)]"
           >
             {/* Header row */}
-            <div className="flex items-center justify-between px-5 pt-4 pb-3 border-b border-white/8">
-              <span className="text-[11px] font-bold tracking-[0.2em] text-white/40 uppercase">
+            <div className="flex items-center justify-between px-5 pt-3 pb-2 border-b border-white/10">
+              <span className="text-[11px] font-bold tracking-[0.2em] text-white/65 uppercase">
                 Herramientas
               </span>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
                 aria-label="Cerrar herramientas"
-                className="text-white/40 hover:text-white/70 transition-colors"
+                className="flex h-11 w-11 items-center justify-center rounded-full text-white/70 hover:bg-white/10 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <X className="w-4 h-4" />
+                <X className="w-5 h-5" />
               </button>
             </div>
 
@@ -114,6 +115,25 @@ function MobileToolbar() {
             <div className="px-4 pt-3 pb-2">
               <TimeTravelControls embedded />
             </div>
+
+            {/* GPS access for narrow phones (<380 px) and mobile convenience */}
+            {onRequestLocation && (
+              <div className="px-4 pb-2">
+                <button
+                  type="button"
+                  onClick={() => { onRequestLocation(); setOpen(false); }}
+                  className={cn(
+                    'flex min-h-11 items-center gap-2.5 w-full px-4 py-3 rounded-xl border text-[11px] font-bold tracking-[0.15em] uppercase transition-colors active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    geolocation.source === 'gps'
+                      ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200'
+                      : 'border-white/15 bg-white/5 text-white/80 hover:bg-white/10'
+                  )}
+                >
+                  <LocateFixed className="w-4 h-4" />
+                  {geolocation.source === 'gps' ? 'Actualizar ubicación GPS' : 'Activar ubicación GPS'}
+                </button>
+              </div>
+            )}
 
             {/* Snapshot */}
             <div className="px-4 pb-5 space-y-2">
@@ -123,7 +143,7 @@ function MobileToolbar() {
               <button
                 type="button"
                 onClick={takeSnapshot}
-                className="flex items-center gap-2.5 w-full px-4 py-3 rounded-xl border border-white/10 bg-white/5 text-white/70 text-[11px] font-bold tracking-[0.15em] uppercase hover:bg-white/10 transition-colors active:scale-[0.98]"
+                className="flex min-h-11 items-center gap-2.5 w-full px-4 py-3 rounded-xl border border-white/15 bg-white/5 text-white/80 text-[11px] font-bold tracking-[0.15em] uppercase hover:bg-white/10 transition-colors active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <CameraIcon className="w-4 h-4" />
                 Descargar Polaroid (PNG)
@@ -156,6 +176,7 @@ export default function Home() {
   }, [isLive]);
 
   return (
+    <MotionConfig reducedMotion="user">
     <main className={`flex flex-col h-dvh w-screen overflow-hidden bg-black font-sans selection:bg-blue-500/30 transition-all duration-700 ${nightMode ? 'night-mode-active' : ''}`}>
       <div className="z-10 flex flex-col h-full w-full pointer-events-none">
         <div className="pointer-events-auto">
@@ -187,8 +208,8 @@ export default function Home() {
         </div>
       </div>
 
-      {/* Mobile-only tools tray (time travel + snapshot) */}
-      <MobileToolbar />
+      {/* Mobile-only tools tray (time travel + GPS + snapshot) */}
+      <MobileToolbar onRequestLocation={requestLocation} />
       <MobileObjectSheet />
       <DesktopObjectPeek />
       <SkyTrackHost />
@@ -196,12 +217,8 @@ export default function Home() {
       <AIAstronoma />
       <Onboarding />
 
-      <div className="fixed inset-0 pointer-events-none overflow-hidden z-0">
-        <div className="absolute -bottom-[20%] -left-[10%] w-[60%] h-[60%] bg-blue-900/10 blur-[120px] rounded-full" />
-        <div className="absolute -top-[10%] -right-[5%] w-[50%] h-[50%] bg-purple-900/10 blur-[120px] rounded-full" />
-      </div>
-
       <BootScreen />
     </main>
+    </MotionConfig>
   );
 }

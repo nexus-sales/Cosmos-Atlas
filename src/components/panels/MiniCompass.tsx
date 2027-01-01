@@ -129,7 +129,7 @@ export default function MiniCompass() {
                 aria-label="Abrir brújula"
                 {...{ 'aria-expanded': open }}
                 className={cn(
-                    'relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border bg-white/[0.04] transition-colors md:h-11 md:w-11',
+                    'relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border bg-white/[0.04] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                     'hover:border-blue-400/40 hover:bg-white/[0.08]',
                     followOrientation
                         ? 'border-blue-400/45 shadow-[0_0_18px_rgba(96,165,250,0.18)]'
@@ -191,8 +191,8 @@ export default function MiniCompass() {
 
             <span
                 ref={degLabelRef}
-                className="pointer-events-none absolute -bottom-5 left-1/2 -translate-x-1/2 whitespace-nowrap select-none
-                           text-[11px] font-mono font-bold tabular-nums text-white/55"
+                className="pointer-events-none absolute top-[calc(100%+6px)] left-1/2 -translate-x-1/2 whitespace-nowrap select-none rounded bg-black/75 px-1.5 py-0.5
+                           text-[11px] font-mono font-bold tabular-nums text-white/75"
                 aria-live="off"
             >
                 N 0°

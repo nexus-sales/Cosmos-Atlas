@@ -62,12 +62,9 @@ body {
     content: "";
     position: absolute;
     inset: 0;
-    background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.15) 50%), 
-                linear-gradient(90deg, rgba(255, 0, 0, 0.03), rgba(0, 255, 0, 0.01), rgba(0, 0, 255, 0.03));
-    background-size: 100% 3px, 3px 100%;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.025) 0%, transparent 18%);
     pointer-events: none;
     z-index: 10;
-    opacity: 0.06;
   }
 
   .atlas-card {
@@ -110,16 +107,6 @@ body {
 
   .digital-grit {
     position: relative;
-  }
-
-  .digital-grit::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
-    opacity: 0.05;
-    pointer-events: none;
-    z-index: 20;
   }
 
   .custom-scrollbar::-webkit-scrollbar {
@@ -174,10 +161,19 @@ body {
 
 /* Night Mode (Deep Red Preservation) */
 .night-mode-active {
-  /* Rojo profundo astronómico: preserva pigmentos de la retina */
-  filter: grayscale(1) sepia(100%) hue-rotate(-15deg) saturate(1000%) brightness(0.62) contrast(1.18) !important;
+  /* Rojo profundo astronómico manteniendo contraste legible de etiquetas y botones */
+  filter: grayscale(1) sepia(100%) hue-rotate(-15deg) saturate(850%) brightness(0.78) contrast(1.22) !important;
   background-color: #050000 !important;
   transition: filter 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 .text-shadow-soft {

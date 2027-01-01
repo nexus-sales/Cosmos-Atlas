@@ -1,5 +1,22 @@
 # Cosmos Atlas
 
+## Estado actual (actualizado 2027-01-01)
+
+- **Stack:** Next.js `16.4` (App Router, `output: "standalone"`), React `19.3`, TypeScript `5.9`, Three.js / React Three Fiber, Serwist PWA, **Node.js 24 LTS** (`.nvmrc`: `24.24.0`, `engines.node: >=24.0.0 <25`).
+- **Catálogos locales incluidos:**
+  - `public/hipparcos.bin`: **14.211** estrellas (ESA Hipparcos I/239).
+  - `src/data/stars.ts`: **882** estrellas nombradas/anclaje.
+  - `public/ngc.bin`: **3.987** objetos (OpenNGC, CC BY-SA 4.0; `Cl+N` mapeado como nebulosa).
+  - `src/data/dsos.ts`: **135** objetos curados (**108** Messier, excluye M40 y M73).
+  - `src/data/constellations.ts`: **88** constelaciones IAU y límites (`public/iau-boundaries.bin?v=1`).
+- **Asistente IA (`/api/astronomer`):** envía `question` + `context` (ubicación redondeada a 1 decimal, ~11 km) con `store: false`, modelo por defecto `gpt-6-luna` (fallback retirado `gpt-4.1-mini` eliminado), tope diario `OPENAI_DAILY_REQUEST_CAP` y aviso de filtro solar certificado. El diario nunca se envía.
+- **Relieve (`/api/horizon-profile`):** envía coordenadas redondeadas a 3 decimales (~110 m) a Open-Meteo (Copernicus DEM GLO-90).
+- **Captura Polaroid:** captura síncrona del frame WebGL (`gl.render` + `toDataURL`) desde `captureSkyCanvasRef` sin requerir `preserveDrawingBuffer` permanente; el botón descarga un PNG local.
+- **CSP:** `src/proxy.ts` aplica CSP con nonce en producción con `report-uri /api/csp-report` y `Reporting-Endpoints`.
+- **Pendiente de decisión de producto/legal:** `kidsMode` no expone toggle en UI actualmente (sí aceptado por el campo de esquema en `/api/astronomer`); las entradas históricas de versiones anteriores que siguen debajo se conservan como registro histórico (`Octree.ts`, `PassportTab.tsx`, `AdaptiveSoundscape.tsx`, `NeuralLink.tsx` fueron retirados como código huérfano).
+
+---
+
 ## Version 3.6.0 - 2026-07-23
 
 Ronda de auditoria completa modulo a modulo (senalizador -> fontanero -> auditor) sobre todo el repositorio, mas una pasada de consistencia visual en los paneles. El objetivo era simple: verificar que lo que la app promete es lo que de verdad hace, sin forzar hallazgos donde no los habia.

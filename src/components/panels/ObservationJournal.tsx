@@ -110,6 +110,7 @@ export default function ObservationJournal() {
     const [view, setView]       = useState<'list' | 'add'>('list');
     const [expanded, setExpanded] = useState<string | null>(null);
     const [storageError, setStorageError] = useState(false);
+    const [savedNotice, setSavedNotice] = useState(false);
 
     // Formulario de nueva entrada
     const [form, setForm] = useState<Omit<ObsEntry, 'id'>>({
@@ -152,6 +153,8 @@ export default function ObservationJournal() {
         }
         setEntries(updated);
         setStorageError(false);
+        setSavedNotice(true);
+        window.setTimeout(() => setSavedNotice(false), 3000);
         setView('list');
         setForm(f => ({ ...f, notes: '', date: new Date().toISOString().slice(0,16) }));
     }, [form, entries]);
@@ -166,10 +169,10 @@ export default function ObservationJournal() {
         setStorageError(false);
     }, [entries]);
 
-    const accent = nightMode ? '#ff4444' : '#60a5fa';
-    const dim    = nightMode ? 'rgba(255,100,100,0.4)' : 'rgba(148,163,184,0.5)';
+    const accent = nightMode ? '#ff6666' : '#60a5fa';
+    const dim    = nightMode ? 'rgba(255,150,150,0.8)' : 'rgba(203,213,225,0.75)';
     const cardBg = nightMode ? 'rgba(50,0,0,0.35)' : 'rgba(255,255,255,0.04)';
-    const cardBorder = nightMode ? 'rgba(255,68,68,0.15)' : 'rgba(255,255,255,0.07)';
+    const cardBorder = nightMode ? 'rgba(255,100,100,0.28)' : 'rgba(255,255,255,0.12)';
 
     // ── Formulario de nueva observación ───────────────────────────────────────
     if (view === 'add') {
@@ -221,8 +224,8 @@ export default function ObservationJournal() {
                         <div className="text-[11px] mb-1" style={{ color: dim }}>Seeing {seeing_icon(form.seeing)}</div>
                         <div className="flex gap-1">
                             {[1,2,3,4,5].map(v => (
-                                <button key={v} onClick={() => setForm(f => ({ ...f, seeing: v }))}
-                                    className="flex-1 h-5 rounded text-[11px] font-mono transition-colors"
+                                <button key={v} type="button" aria-label={`Seeing ${v}`} aria-pressed={form.seeing === v} onClick={() => setForm(f => ({ ...f, seeing: v }))}
+                                    className="flex-1 min-h-9 rounded text-[11px] font-mono transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                     style={{
                                         background: form.seeing >= v ? accent : cardBg,
                                         color: form.seeing >= v ? '#000' : dim,
@@ -240,8 +243,8 @@ export default function ObservationJournal() {
                         <div className="text-[11px] mb-1" style={{ color: dim }}>Oscuridad {dark_icon(form.darkness)}</div>
                         <div className="flex gap-1">
                             {[1,2,3,4,5].map(v => (
-                                <button key={v} onClick={() => setForm(f => ({ ...f, darkness: v }))}
-                                    className="flex-1 h-5 rounded text-[11px] font-mono transition-colors"
+                                <button key={v} type="button" aria-label={`Oscuridad ${v}`} aria-pressed={form.darkness === v} onClick={() => setForm(f => ({ ...f, darkness: v }))}
+                                    className="flex-1 min-h-9 rounded text-[11px] font-mono transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                     style={{
                                         background: form.darkness >= v ? '#8855ff' : cardBg,
                                         color: form.darkness >= v ? '#fff' : dim,
@@ -277,14 +280,23 @@ export default function ObservationJournal() {
                 />
 
                 <button
+                    type="button"
                     onClick={handleAdd}
                     disabled={!form.objectName.trim()}
-                    className="w-full py-2 rounded font-mono font-bold text-[11px] tracking-widest uppercase transition-all disabled:opacity-30"
+                    className="w-full min-h-11 py-2 rounded font-mono font-bold text-[11px] tracking-widest uppercase transition-all disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     style={{ background: accent, color: '#000' }}
                 >
                     Guardar observación
                 </button>
-                {storageError && (
+                {!form.objectName.trim() && (
+                    <p className="text-[11px] text-white/60">Escribe el nombre de un objeto para habilitar el guardado.</p>
+                )}
+                {savedNotice && (
+                <p role="status" className="rounded border border-emerald-400/35 bg-emerald-500/15 px-2.5 py-1.5 text-[11px] text-emerald-200">
+                    Observación guardada en este navegador.
+                </p>
+            )}
+            {storageError && (
                     <p role="alert" className="rounded border border-red-400/30 bg-red-500/10 px-2 py-1.5 text-[11px] text-red-300">
                         No se pudo guardar en este navegador. Libera espacio o permite el almacenamiento local y vuelve a intentarlo.
                     </p>
@@ -296,6 +308,11 @@ export default function ObservationJournal() {
     // ── Lista de observaciones ─────────────────────────────────────────────────
     return (
         <div className="flex flex-col gap-2">
+            {savedNotice && (
+                <p role="status" className="rounded border border-emerald-400/35 bg-emerald-500/15 px-2.5 py-1.5 text-[11px] text-emerald-200">
+                    Observación guardada en este navegador.
+                </p>
+            )}
             {storageError && (
                 <p role="alert" className="rounded border border-red-400/30 bg-red-500/10 px-2 py-1.5 text-[11px] text-red-300">
                     No se pudo actualizar el diario. Los datos anteriores siguen intactos.
@@ -312,15 +329,19 @@ export default function ObservationJournal() {
                 </button>
                 {entries.length > 0 && (
                     <button
+                        type="button"
                         onClick={() => exportCSV(entries)}
-                        className="px-2.5 py-1.5 rounded font-mono text-[11px] border transition-all"
+                        className="min-h-10 px-2.5 py-1.5 rounded font-mono text-[11px] border transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         style={{ borderColor: cardBorder, color: dim }}
-                        title="Exportar como CSV"
+                        title="Exportar como CSV (incluye coordenadas exactas guardadas)"
                     >
                         ↓ CSV
                     </button>
                 )}
             </div>
+            {entries.length > 0 && (
+                <p className="text-[11px] text-white/55">Al exportar CSV se incluyen las coordenadas guardadas en cada observación.</p>
+            )}
 
             {/* Entradas */}
             {entries.length === 0 ? (
@@ -369,8 +390,9 @@ export default function ObservationJournal() {
                                 <div className="mt-2 flex justify-between items-center">
                                     <span style={{ color: dim }}>{e.lat.toFixed(2)}°, {e.lon.toFixed(2)}°</span>
                                     <button
+                                        type="button"
                                         onClick={() => handleDelete(e.id)}
-                                        className="text-red-400/50 hover:text-red-400/80 transition-colors text-[11px]"
+                                        className="min-h-9 px-2 text-red-300 hover:text-red-200 transition-colors text-[11px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
                                     >
                                         🗑 borrar
                                     </button>

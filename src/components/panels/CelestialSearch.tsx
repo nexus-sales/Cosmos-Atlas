@@ -220,7 +220,7 @@ export default function CelestialSearch() {
                     onKeyDown={onKeyDown}
                     onFocus={() => setIsOpen(true)}
                     placeholder="Explorar el Cosmos..."
-                    className="w-full rounded-full border border-white/10 bg-white/5 py-1.5 pl-9 pr-4 font-mono text-[11px] text-white placeholder:text-white/20 transition-all focus:bg-white/10 focus:border-blue-500/50 focus:outline-none"
+                    className="w-full rounded-full border border-white/15 bg-white/5 py-1.5 pl-9 pr-4 font-mono text-[11px] text-white placeholder:text-white/55 transition-all focus:bg-white/10 focus:border-blue-400/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 />
                 {isSearching && <Loader2 className="absolute right-3 top-1/2 h-3 w-3 -translate-y-1/2 animate-spin text-blue-400" />}
             </div>
@@ -234,11 +234,11 @@ export default function CelestialSearch() {
                     <div className="p-1">
                         {results.length > 0 && results[0].resultType === 'history' && (
                             <div className="mb-1 flex items-center justify-between border-b border-white/5 px-3 py-1.5">
-                                <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-white/40">
+                                <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-white/60">
                                     <History className="h-2.5 w-2.5" /> Recientes
                                 </span>
-                                <button onClick={clearHistory} className="group rounded p-1 hover:bg-red-500/10" title="Limpiar historial">
-                                    <Trash2 className="h-2.5 w-2.5 text-white/20 transition-colors group-hover:text-red-400" />
+                                <button type="button" onClick={clearHistory} aria-label="Limpiar historial de búsqueda" className="group flex h-8 w-8 items-center justify-center rounded hover:bg-red-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" title="Limpiar historial">
+                                    <Trash2 className="h-3.5 w-3.5 text-white/55 transition-colors group-hover:text-red-300" />
                                 </button>
                             </div>
                         )}

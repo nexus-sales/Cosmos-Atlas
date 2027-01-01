@@ -21,22 +21,22 @@ function objectId(obj: CelestialObject) {
 }
 
 function objectKindLabel(obj: CelestialObject) {
-    if (isConstellationTarget(obj)) return 'Mapa de la boveda';
+    if (isConstellationTarget(obj)) return 'Mapa de la bóveda';
     if ('constellation' in obj) return getConstellationDisplayName(obj.constellation);
     if ('type' in obj) {
         if (obj.type === 'galaxy') return 'Galaxia';
         if (obj.type === 'nebula') return 'Nebulosa';
-        return 'Cumulo estelar';
+        return 'Cúmulo estelar';
     }
-    return obj.name === 'Luna' ? 'Satelite natural' : 'Sistema Solar';
+    return obj.name === 'Luna' ? 'Satélite natural' : 'Sistema Solar';
 }
 
 function objectTypeLabel(obj: CelestialObject) {
     if (obj.kind === 'planet' && obj.symbol.startsWith('☄')) return 'Cometa';
     if (obj.name === 'Sol') return 'Estrella';
-    if (isConstellationTarget(obj)) return 'Constelacion';
+    if (isConstellationTarget(obj)) return 'Constelación';
     if ('constellation' in obj) return 'Estrella';
-    if ('type' in obj) return obj.type === 'galaxy' ? 'Galaxia' : obj.type === 'nebula' ? 'Nebulosa' : 'Cumulo';
+    if ('type' in obj) return obj.type === 'galaxy' ? 'Galaxia' : obj.type === 'nebula' ? 'Nebulosa' : 'Cúmulo';
     return obj.name === 'Luna' ? 'Luna' : 'Planeta';
 }
 
@@ -58,15 +58,15 @@ function formatDistanceAu(au?: number) {
 
 function formatOrbitalPeriod(days?: number) {
     if (!days) return undefined;
-    if (days >= 365) return `${formatNumber(days / 365.25, 1)} anos`;
-    return `${formatNumber(days, 0)} dias`;
+    if (days >= 365) return `${formatNumber(days / 365.25, 1)} años`;
+    return `${formatNumber(days, 0)} días`;
 }
 
 function extractLightYears(desc?: string) {
     if (!desc) return undefined;
     const match = desc.match(/(\d+(?:[.,]\d+)?)\s*(?:al\.?|anos luz|a(?:ñ|n)os luz)/i);
     if (!match) return undefined;
-    return `${match[1].replace('.', ',')} anos luz`;
+    return `${match[1].replace('.', ',')} años luz`;
 }
 
 function magnitudeMeaning(mag?: number) {
@@ -74,7 +74,7 @@ function magnitudeMeaning(mag?: number) {
     if (mag <= 0) return 'Brillo excepcional';
     if (mag <= 2) return 'Muy brillante';
     if (mag <= 5.8) return 'Visible a simple vista';
-    if (mag <= 9) return 'Mejor con prismaticos';
+    if (mag <= 9) return 'Mejor con prismáticos';
     return 'Necesita telescopio';
 }
 
@@ -92,14 +92,14 @@ function directionLabel(az: number) {
 
 function starColorMeaning(color: string) {
     const value = color.toLowerCase();
-    if (value.includes('ff66') || value.includes('9966') || value.includes('aa55')) return 'Tono calido: estrella fria o evolucionada';
+    if (value.includes('ff66') || value.includes('9966') || value.includes('aa55')) return 'Tono cálido: estrella fría o evolucionada';
     if (value.includes('cc88') || value.includes('f0cc') || value.includes('f4e8')) return 'Tono dorado: temperatura intermedia';
     if (value.includes('90') || value.includes('b0') || value.includes('c8')) return 'Tono blanco-azul: estrella caliente';
     return 'El color aparente da pistas de temperatura';
 }
 
 function dsoTypeMeaning(obj: DSO) {
-    if (obj.type === 'galaxy') return 'Isla de estrellas fuera de la Via Lactea';
+    if (obj.type === 'galaxy') return 'Isla de estrellas fuera de la Vía Láctea';
     if (obj.type === 'nebula') return 'Nube de gas y polvo iluminada o activa';
     return 'Familia de estrellas nacidas o agrupadas juntas';
 }
@@ -119,22 +119,22 @@ function buildDetails(
 
     if ('constellation' in selected) {
         const distance = extractLightYears(selected.desc);
-        details.splice(1, 0, { label: 'Constelacion', value: getConstellationDisplayName(selected.constellation) });
+        details.splice(1, 0, { label: 'Constelación', value: getConstellationDisplayName(selected.constellation) });
         if (distance) details.splice(2, 0, { label: 'Distancia', value: distance });
         details.push({ label: 'Color', value: starColorMeaning(selected.color) });
         return details;
     }
 
     if ('type' in selected) {
-        if (selected.sizeArcmin) details.splice(1, 0, { label: 'Tamano aparente', value: `${formatNumber(selected.sizeArcmin, 0)}'` });
+        if (selected.sizeArcmin) details.splice(1, 0, { label: 'Tamaño aparente', value: `${formatNumber(selected.sizeArcmin, 0)}'` });
         details.splice(1, 0, { label: 'Naturaleza', value: dsoTypeMeaning(selected) });
         return details;
     }
 
     if (isConstellationTarget(selected)) {
         const count = selected.desc.match(/(\d+)\s+estrellas/i)?.[1];
-        details.splice(1, 0, { label: 'Tipo', value: 'Region del cielo' });
-        if (count) details.splice(2, 0, { label: 'Catalogo', value: `${count} estrellas enlazadas` });
+        details.splice(1, 0, { label: 'Tipo', value: 'Región del cielo' });
+        if (count) details.splice(2, 0, { label: 'Catálogo', value: `${count} estrellas enlazadas` });
         return details;
     }
 
@@ -142,8 +142,8 @@ function buildDetails(
     if (solarSystemInfo?.planetType) details.splice(1, 0, { label: 'Tipo', value: solarSystemInfo.planetType });
     if (distance) details.splice(2, 0, { label: 'Distancia', value: distance });
     if (solarSystemInfo?.moonsCount !== undefined) details.push({ label: 'Lunas', value: String(solarSystemInfo.moonsCount) });
-    if (solarSystemInfo?.hasRings !== undefined) details.push({ label: 'Anillos', value: solarSystemInfo.hasRings ? 'Si' : 'No' });
-    if (solarSystemInfo?.orbitalPeriodDays) details.push({ label: 'Orbita', value: formatOrbitalPeriod(solarSystemInfo.orbitalPeriodDays) ?? '' });
+    if (solarSystemInfo?.hasRings !== undefined) details.push({ label: 'Anillos', value: solarSystemInfo.hasRings ? 'Sí' : 'No' });
+    if (solarSystemInfo?.orbitalPeriodDays) details.push({ label: 'Órbita', value: formatOrbitalPeriod(solarSystemInfo.orbitalPeriodDays) ?? '' });
     return details.filter((item) => item.value);
 }
 
@@ -153,28 +153,28 @@ function buildStories(
 ) {
     if ('constellation' in selected) {
         return [
-            { title: 'Por que importa', text: selected.desc },
-            { title: 'Como mirarla', text: 'Usala como ancla visual: primero localiza la estrella brillante y luego sigue las lineas de su constelacion para orientarte en la boveda.' },
+            { title: 'Por qué importa', text: selected.desc },
+            { title: 'Cómo mirarla', text: 'Úsala como ancla visual: primero localiza la estrella brillante y luego sigue las líneas de su constelación para orientarte en la bóveda.' },
         ];
     }
 
     if ('type' in selected) {
         return [
             { title: 'Naturaleza', text: selected.desc },
-            { title: 'Como observarlo', text: selected.mag <= 6 ? 'Con cielo oscuro puede insinuarse a simple vista; con prismaticos gana contraste.' : 'Conviene cielo oscuro, vision lateral y paciencia: estos objetos aparecen mejor cuando no los miras de frente.' },
+            { title: 'Cómo observarlo', text: selected.mag <= 6 ? 'Con cielo oscuro puede insinuarse a simple vista; con prismáticos gana contraste.' : 'Conviene cielo oscuro, visión lateral y paciencia: estos objetos aparecen mejor cuando no los miras de frente.' },
         ];
     }
 
     if (isConstellationTarget(selected)) {
         return [
             { title: 'Mapa celeste', text: selected.desc },
-            { title: 'Para enamorar al publico', text: 'Una constelacion no es un objeto unico: es una forma humana de convertir puntos lejanos en una ruta reconocible por el cielo.' },
+            { title: 'Para orientarse', text: 'Una constelación no es un objeto único: es una forma humana de convertir puntos lejanos en una ruta reconocible por el cielo.' },
         ];
     }
 
     return [
         { title: 'Contexto', text: solarSystemInfo?.longDesc || selected.desc },
-        ...(solarSystemInfo?.observationTips ? [{ title: 'Observacion', text: solarSystemInfo.observationTips }] : []),
+        ...(solarSystemInfo?.observationTips ? [{ title: 'Observación', text: solarSystemInfo.observationTips }] : []),
         ...(solarSystemInfo?.funFact ? [{ title: 'Dato memorable', text: solarSystemInfo.funFact }] : []),
     ];
 }
@@ -182,8 +182,8 @@ function buildStories(
 function InfoRow({ item }: { item: DetailItem }) {
     return (
         <div className="flex items-start justify-between gap-4 border-b border-white/[0.06] py-2.5 last:border-0">
-            <span className="text-[11px] font-medium text-white/38">{item.label}</span>
-            <span className="max-w-[62%] text-right text-[12px] font-bold leading-snug text-white/88">{item.value}</span>
+            <span className="text-[11px] font-medium text-white/60">{item.label}</span>
+            <span className="max-w-[62%] text-right text-[12px] font-bold leading-snug text-white/90">{item.value}</span>
         </div>
     );
 }
@@ -282,9 +282,9 @@ export default function MobileObjectSheet() {
                     type="button"
                     onClick={() => setExpanded((value) => !value)}
                     aria-label={expanded ? 'Contraer ficha del objeto' : 'Ampliar ficha del objeto'}
-                    className="mx-auto mt-2 flex h-5 w-16 items-center justify-center text-white/35"
+                    className="mx-auto mt-1 flex min-h-11 w-24 items-center justify-center text-white/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-full"
                 >
-                    <span className="h-1 w-10 rounded-full bg-white/25" />
+                    <span className="h-1.5 w-10 rounded-full bg-white/35" />
                 </button>
 
                 <div className="px-5 pb-4 pt-2">
@@ -317,7 +317,7 @@ export default function MobileObjectSheet() {
                             type="button"
                             onClick={close}
                             aria-label="Cerrar ficha"
-                            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/5 text-white/45"
+                            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/5 text-white/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
                             <X className="h-5 w-5" />
                         </button>
@@ -340,9 +340,9 @@ export default function MobileObjectSheet() {
                         <button
                             type="button"
                             onClick={() => toggleFavorite(id)}
-                            aria-label={isFavorite ? 'Quitar favorito' : 'Anadir favorito'}
+                            aria-label={isFavorite ? 'Quitar favorito' : 'Añadir favorito'}
                             className={cn(
-                                'flex h-11 w-11 items-center justify-center rounded-full border',
+                                'flex h-11 w-11 items-center justify-center rounded-full border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                                 isFavorite
                                     ? 'border-rose-300/50 bg-rose-400/20 text-rose-100'
                                     : 'border-white/10 bg-white/[0.06] text-white/72'
@@ -353,8 +353,8 @@ export default function MobileObjectSheet() {
                         <button
                             type="button"
                             onClick={openDetails}
-                            aria-label="Abrir informacion completa"
-                            className="flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-white/[0.06] text-white/72"
+                            aria-label="Abrir información completa"
+                            className="flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-white/[0.06] text-white/72 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
                             <BookOpen className="h-5 w-5" />
                         </button>

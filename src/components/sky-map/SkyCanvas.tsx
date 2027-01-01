@@ -789,13 +789,13 @@ export default function SkyCanvas() {
                 data-fov={camFov.toFixed(2)}
             >
                 {selectedObject && !targetedObject && followTarget && !followOrientation && (
-                    <button type="button" onClick={() => setTargetedObject(selectedObject)} title="Volver a centrar" aria-label="Volver a centrar" className="flex h-9 w-9 items-center justify-center border-b border-white/10 text-cyan-200 hover:bg-white/10">
+                    <button type="button" onClick={() => setTargetedObject(selectedObject)} title="Volver a centrar" aria-label="Volver a centrar" className="flex h-11 w-11 items-center justify-center border-b border-white/10 text-cyan-200 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
                         <Crosshair className="h-4 w-4" />
                     </button>
                 )}
-                <button type="button" onClick={() => changeZoom(5)} title="Alejar" aria-label="Alejar" className="flex h-9 w-9 items-center justify-center hover:bg-white/10 hover:text-white"><Minus className="h-4 w-4" /></button>
-                <button type="button" onClick={() => { manualFovRef.current = 60; setCamFov(60); }} title="Restablecer zoom" aria-label="Restablecer zoom" className="flex h-9 w-9 items-center justify-center border-y border-white/10 hover:bg-white/10 hover:text-white"><RotateCcw className="h-3.5 w-3.5" /></button>
-                <button type="button" onClick={() => changeZoom(-5)} title="Acercar" aria-label="Acercar" className="flex h-9 w-9 items-center justify-center hover:bg-white/10 hover:text-white"><Plus className="h-4 w-4" /></button>
+                <button type="button" onClick={() => changeZoom(5)} title="Alejar" aria-label="Alejar" className="flex h-11 w-11 items-center justify-center hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"><Minus className="h-4 w-4" /></button>
+                <button type="button" onClick={() => { manualFovRef.current = 60; setCamFov(60); }} title="Restablecer zoom" aria-label="Restablecer zoom" className="flex h-11 w-11 items-center justify-center border-y border-white/10 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"><RotateCcw className="h-3.5 w-3.5" /></button>
+                <button type="button" onClick={() => changeZoom(-5)} title="Acercar" aria-label="Acercar" className="flex h-11 w-11 items-center justify-center hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"><Plus className="h-4 w-4" /></button>
             </div>
 
             {/* Brújula y botón AR — fuera del Canvas para evitar transforms de drei/Html */}

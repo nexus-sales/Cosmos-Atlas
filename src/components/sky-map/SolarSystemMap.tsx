@@ -604,7 +604,7 @@ export default function SolarSystemMap({ onClose }: { onClose: () => void }) {
                         value={simulationRateIndex}
                         onChange={(event) => setSimulationRateIndex(Number(event.target.value))}
                         aria-label="Velocidad de simulación"
-                        className="rounded border border-white/10 bg-[#07101d] px-2 py-1 text-[11px] font-mono text-white/55 outline-none"
+                        className="rounded border border-white/15 bg-[#07101d] px-2 py-1 text-[11px] font-mono text-white/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                         {SIMULATION_RATES.map((rate, index) => <option key={rate.label} value={index}>{rate.label}</option>)}
                     </select>
