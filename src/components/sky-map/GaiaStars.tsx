@@ -152,7 +152,7 @@ export default function GaiaStars() {
             } catch (error) {
                 if ((error as Error).name !== 'AbortError') setLoadState('error');
             }
-        }, 750);
+        }, 1100);
         return () => { clearTimeout(timer); controller.abort(); };
     }, [center, lod]);
 

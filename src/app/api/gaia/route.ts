@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { checkRateLimit, isAllowedOrigin, rateLimitResponse } from '@/lib/server/rateLimit';
-import { readTextWithLimit } from '@/lib/server/fetchLimit';
+import { readTextWithLimit, sanitizeErrorMessage } from '@/lib/server/fetchLimit';
 
 export const runtime = 'nodejs';
 
@@ -88,24 +88,44 @@ function parseCsv(csv: string): GaiaSource[] {
     }).filter((source) => Number.isFinite(source.ra) && Number.isFinite(source.dec) && Number.isFinite(source.mag));
 }
 
+const TRANSIENT_STATUSES = new Set([429, 502, 503, 504]);
+
 async function queryEsaTap(ra: number, dec: number, radius: number, mag: number, limit: number): Promise<GaiaSource[]> {
     const query = `SELECT TOP ${limit} source_id,ra,dec,phot_g_mean_mag,bp_rp,pmra,pmdec FROM gaiadr3.gaia_source_lite WHERE 1=CONTAINS(POINT('ICRS',ra,dec),CIRCLE('ICRS',${ra.toFixed(6)},${dec.toFixed(6)},${radius.toFixed(4)})) AND phot_g_mean_mag >= 7.1 AND phot_g_mean_mag < ${mag.toFixed(2)} ORDER BY phot_g_mean_mag`;
     const body = new URLSearchParams({ REQUEST: 'doQuery', LANG: 'ADQL', FORMAT: 'csv', QUERY: query });
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 25_000);
-    try {
+    const deadline = AbortSignal.timeout(25_000);
+
+    let lastStatus = 0;
+    for (let attempt = 0; attempt < 2; attempt++) {
+        if (attempt > 0) {
+            await new Promise((resolve) => setTimeout(resolve, 650 + Math.floor(Math.random() * 250)));
+        }
         const response = await fetch(ESA_TAP, {
             method: 'POST',
             body,
-            signal: controller.signal,
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            signal: AbortSignal.any([deadline, AbortSignal.timeout(15_000)]),
+            headers: {
+                'Content-Type': 'application/x-www-form-urlencoded',
+                'User-Agent': 'CosmosAtlas/3.6 (educational planetarium)',
+            },
             cache: 'no-store',
         });
-        if (!response.ok) throw new Error(`Gaia TAP HTTP ${response.status}`);
+        if (!response.ok) {
+            lastStatus = response.status;
+            await response.body?.cancel().catch(() => undefined);
+            if (TRANSIENT_STATUSES.has(response.status) && attempt === 0 && !deadline.aborted) {
+                continue;
+            }
+            throw new Error(`Gaia TAP HTTP ${response.status}`);
+        }
+        const contentType = response.headers.get('content-type') ?? '';
+        if (contentType.includes('text/html')) {
+            await response.body?.cancel().catch(() => undefined);
+            throw new Error('Gaia TAP returned unexpected HTML');
+        }
         return parseCsv(await readTextWithLimit(response, MAX_RESPONSE_BYTES));
-    } finally {
-        clearTimeout(timeout);
     }
+    throw new Error(`Gaia TAP HTTP ${lastStatus}`);
 }
 
 export async function GET(request: NextRequest) {
@@ -156,12 +176,15 @@ export async function GET(request: NextRequest) {
             headers: { 'Cache-Control': 'public, max-age=600, stale-while-revalidate=3600', 'X-Astronomy-Source': 'ESA Gaia Archive TAP' },
         });
     } catch (error) {
+        console.warn('[gaia] upstream failed:', sanitizeErrorMessage(error));
         if (cached) {
             return NextResponse.json({ release: 'Gaia DR3', epoch: 2016, cached: true, stale: true, tile: key, sources: cached.sources }, {
                 headers: { 'Cache-Control': 'public, max-age=60, stale-while-revalidate=1800', 'X-Astronomy-Source': 'Gaia stale cache' },
             });
         }
-        const message = error instanceof Error && error.name === 'AbortError' ? 'Tiempo de espera agotado consultando Gaia.' : 'El archivo Gaia no está disponible temporalmente.';
+        const message = error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError')
+            ? 'Tiempo de espera agotado consultando Gaia.'
+            : 'El archivo Gaia no está disponible temporalmente.';
         return NextResponse.json({ error: message }, { status: 503 });
     }
 }
