@@ -56,6 +56,8 @@ function PanelContent({
     const followTarget = useAppStore((state) => state.settings.followTarget);
     const bortleScale = useAppStore((state) => state.settings.bortleScale);
     const setBortleScale = useAppStore((state) => state.setBortleScale);
+    const horizonMode = useAppStore((state) => state.horizonMode ?? 'solid');
+    const setHorizonMode = useAppStore((state) => state.setHorizonMode);
     const showFOV = useAppStore((state) => state.settings.showFOV);
     const focalLength = useAppStore((state) => state.settings.focalLength);
     const telescopeMode = useAppStore((state) => state.settings.telescopeMode);
@@ -186,6 +188,34 @@ function PanelContent({
                                         <span className="text-[11px] font-bold tracking-wider">{label}</span>
                                     </button>
                                 ))}
+                            </div>
+
+                            <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
+                                <span className="mb-2 block text-[11px] font-bold uppercase tracking-[0.18em] text-white/45">
+                                    Horizonte
+                                </span>
+                                <div className="grid grid-cols-3 gap-1">
+                                    {([
+                                        { id: 'solid', label: 'Sólido' },
+                                        { id: 'translucent', label: 'Traslúcido' },
+                                        { id: 'hidden', label: 'Oculto' },
+                                    ] as const).map((opt) => (
+                                        <button
+                                            key={opt.id}
+                                            type="button"
+                                            onClick={() => setHorizonMode(opt.id)}
+                                            aria-pressed={horizonMode === opt.id}
+                                            className={cn(
+                                                'rounded-lg border py-1.5 text-[11px] font-bold transition-all cursor-pointer',
+                                                horizonMode === opt.id
+                                                    ? 'border-cyan-400/50 bg-cyan-500/15 text-cyan-200'
+                                                    : 'border-white/5 bg-white/5 text-white/40 hover:bg-white/10 hover:text-white/75'
+                                            )}
+                                        >
+                                            {opt.label}
+                                        </button>
+                                    ))}
+                                </div>
                             </div>
 
                             <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3">

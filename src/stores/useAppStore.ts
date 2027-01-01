@@ -89,6 +89,8 @@ interface AppState {
     };
     toggleSetting: (key: keyof AppState['settings']) => void;
     setBortleScale: (scale: number) => void;
+    horizonMode: 'solid' | 'translucent' | 'hidden';
+    setHorizonMode: (mode: 'solid' | 'translucent' | 'hidden') => void;
     setFOVParams: (params: Partial<{ focalLength: number; sensorWidth: number; sensorHeight: number }>) => void;
     sidebarOpen: boolean;
     setSidebarOpen: (v: boolean) => void;
@@ -289,6 +291,8 @@ export const useAppStore = create<AppState>()(
                         bortleScale: Math.max(1, Math.min(9, Math.round(bortleScale))),
                     },
                 })),
+            horizonMode: 'solid',
+            setHorizonMode: (horizonMode) => set({ horizonMode }),
             setFOVParams: (params) =>
                 set((state) => ({
                     settings: { ...state.settings, ...params },
